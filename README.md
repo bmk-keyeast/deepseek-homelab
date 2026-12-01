@@ -10,6 +10,8 @@
 | [docs/optimization.md](docs/optimization.md) | 장치별 가중치 형식, 전문가 캐시 정책, 동기화, MTP, Engram, 1GB 페이지, 카드별 커널 요령 |
 | [docs/measurements.md](docs/measurements.md) | GitHub Actions에서 실제 가중치로 잰 값과 속도 모델 |
 
+![홈랩 최종 구성](docs/layout.svg)
+
 ## 모델
 
 | 항목 | 값 |

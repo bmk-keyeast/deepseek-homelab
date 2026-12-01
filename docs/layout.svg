@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="436" viewBox="0 0 680 436" role="img" font-family="'Segoe UI','Noto Sans KR','Apple SD Gothic Neo',sans-serif">
+<title>홈랩 최종 구성</title>
+<desc>HR630X CPU2 리더 노드에 p150a, V100, MI50 2장, CX3가 있고, X99-T8 팔로워 노드에 MI50 1장, 4060 Ti, 2070S, CX3가 있으며 두 노드는 CX3 FDR로 직결된다. 합계 VRAM 120GB, 램 192GB.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#0F6E56" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="680" height="436" fill="#FFFFFF"/>
+<g text-anchor="middle" dominant-baseline="central">
+<rect x="40" y="40" width="280" height="300" rx="20" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="180" y="66" font-size="14" font-weight="500" fill="#444441">HR630X CPU2 (리더)</text>
+<text x="180" y="86" font-size="12" fill="#5F5E5A">DDR4 64GB · 4채널</text>
+<text x="180" y="322" font-size="12" fill="#5F5E5A">VRAM 80GB</text>
+<rect x="360" y="40" width="280" height="300" rx="20" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="500" y="66" font-size="14" font-weight="500" fill="#444441">X99-T8 (팔로워)</text>
+<text x="500" y="86" font-size="12" fill="#5F5E5A">DDR3 128GB · 쿼드채널</text>
+<text x="500" y="322" font-size="12" fill="#5F5E5A">VRAM 40GB</text>
+<g fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5">
+<rect x="60" y="110" width="240" height="56" rx="8"/><rect x="60" y="180" width="112" height="56" rx="8"/><rect x="188" y="180" width="112" height="56" rx="8"/><rect x="60" y="250" width="112" height="56" rx="8"/>
+<rect x="380" y="110" width="240" height="56" rx="8"/><rect x="380" y="180" width="112" height="56" rx="8"/><rect x="508" y="180" width="112" height="56" rx="8"/>
+</g>
+<g font-size="14" font-weight="500" fill="#3C3489">
+<text x="180" y="128">p150a 32GB</text><text x="116" y="198">V100 16GB</text><text x="244" y="198">MI50 #1</text><text x="116" y="268">MI50 #2</text>
+<text x="500" y="128">MI50 #3 16GB</text><text x="436" y="198">4060 Ti 16GB</text><text x="564" y="198">2070S 8GB</text>
+</g>
+<g font-size="12" fill="#534AB7">
+<text x="180" y="148">슬롯1 · x16</text><text x="116" y="218">슬롯2 · x8</text><text x="244" y="218">슬롯2 · x8</text><text x="116" y="288">슬롯3 · x8</text>
+<text x="500" y="148">슬롯2 · x16</text><text x="436" y="218">슬롯1 · x8</text><text x="564" y="218">슬롯1 · x8</text>
+</g>
+<rect x="188" y="250" width="112" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<rect x="380" y="250" width="112" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+<text x="244" y="268" font-size="14" font-weight="500" fill="#085041">CX3 FDR</text><text x="244" y="288" font-size="12" fill="#0F6E56">슬롯3 · x8</text>
+<text x="436" y="268" font-size="14" font-weight="500" fill="#085041">CX3 FDR</text><text x="436" y="288" font-size="12" fill="#0F6E56">x4 슬롯</text>
+<line x1="302" y1="278" x2="378" y2="278" stroke="#0F6E56" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="40" y="360" width="280" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="180" y="378" font-size="14" font-weight="500" fill="#444441">HR630X CPU1</text><text x="180" y="398" font-size="12" fill="#5F5E5A">부팅 8GB · NVMe Engram 196GB</text>
+<rect x="360" y="360" width="280" height="56" rx="8" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+<text x="500" y="378" font-size="14" font-weight="500" fill="#444441">합계 VRAM 120GB · 램 192GB</text><text x="500" y="398" font-size="12" fill="#5F5E5A">MTP 없이 65~78 t/s</text>
+</g>
+</svg>
