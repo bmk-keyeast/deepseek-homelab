@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>홈랩 TPS 레드팀</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700;800&family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<style>
+/* VOICE work: a red-team review of a homelab inference build, read by the person who will buy and wire it
+   IDEA a precision instrument's test sheet: one long tps scale with the planned value and where each failure moves the needle
+   PICTURE the tps ladder (plan → each broken assumption), then the wiring diagram, then a per-device layer timeline
+   COLOUR aluminium ground, black ink, orange pointer for the critical path; night #141517
+   TYPE Geist + Noto Sans KR
+   LAYOUT title and key figures across the top, ladder full width beneath; sections stack as full-width bands */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f6f6f7,#1c1d20);--ink:light-dark(#111214,#e9eaec);--mute:light-dark(#5b6068,#9aa0a8);--rule:light-dark(#c9ccd1,#33363c);--acc:#ff4f00;--acc2:light-dark(#c23c00,#ff7a3d);--cpu:light-dark(#3d5a80,#8fb0d8);--gpu:light-dark(#2b2d31,#c9ccd1);--net:light-dark(#7a6a00,#d9c24a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Geist,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.2vw,48px);line-height:1.1;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance;font-weight:800}
+h2{font-size:clamp(24px,2.8vw,32px);line-height:1.15;letter-spacing:-.015em;margin:0 0 10px;text-wrap:balance;font-weight:800}
+h3{font-size:18px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.lede{font-size:17px;max-width:80ch}
+.mute{color:var(--mute)}
+.small{font-size:13.5px}
+.nav{display:flex;gap:18px;flex-wrap:wrap;padding:12px max(5vw,16px);border-bottom:1px solid var(--rule);font-size:14px;background:var(--bg)}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+.nav a{color:var(--ink);text-decoration:none;border-bottom:2px solid transparent;padding:4px 0}
+.nav a:hover{border-color:var(--acc)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:1px;background:var(--rule);border:1px solid var(--rule);margin:22px 0 26px}
+.kpi{background:var(--card);padding:14px 16px}
+.kpi b{display:block;font-size:clamp(26px,3vw,36px);line-height:1.1;letter-spacing:-.02em;white-space:nowrap}
+.kpi span{font-size:13.5px;color:var(--mute)}
+.kpi.hot b{color:var(--acc2)}
+/* ladder */
+.ladder{border-top:2px solid var(--ink)}
+.lrow{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr) 8.5em;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
+.lrow .nm{font-size:14.5px;line-height:1.35}
+.lrow .nm small{display:block;color:var(--mute);font-size:13px}
+.track{position:relative;height:30px}
+.track .rng{position:absolute;top:13px;height:4px;background:var(--rule)}
+.track .rng.acc{background:var(--acc)}
+.mk{position:absolute;top:8px;width:14px;height:14px;margin-left:-7px;background:var(--ink);border:2px solid var(--bg)}
+.mk.en{border-radius:50%}
+.mk.ko{}
+.mk.code{transform:rotate(45deg) scale(.85)}
+.lrow .v{font-variant-numeric:tabular-nums;text-align:right;font-size:14px;white-space:nowrap}
+.axis{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr) 8.5em;gap:14px}
+.axis .tk{position:relative;height:22px;font-size:13px;color:var(--mute)}
+.axis .tk span{position:absolute;transform:translateX(-50%)}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13.5px;color:var(--mute);margin:10px 0 0}
+.legend i{display:inline-block;width:11px;height:11px;background:var(--ink);margin-right:6px;vertical-align:-1px}
+@media(max-width:640px){.lrow,.axis{grid-template-columns:minmax(0,1fr) 6.8em}.lrow .nm{grid-column:1/-1}.axis>div:first-child{display:none}}
+/* diagram */
+.dia{overflow-x:auto;border:1px solid var(--rule);background:var(--card);margin:14px 0}
+.dia svg{display:block;min-width:980px;width:100%;height:auto}
+.dia text{font-family:Geist,"Noto Sans KR",sans-serif;fill:currentColor}
+figure{margin:0}
+figcaption{font-size:13.5px;color:var(--mute);margin-top:8px;max-width:90ch}
+/* gantt */
+.gantt{border-top:2px solid var(--ink);margin-top:10px}
+.grow{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:10px;align-items:center;border-bottom:1px solid var(--rule);min-height:30px}
+.grow .lb{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grow .lb small{color:var(--mute)}
+.gt{position:relative;height:28px;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(100%/7.5 - 1px),var(--rule) calc(100%/7.5 - 1px),var(--rule) calc(100%/7.5))}
+.sg{position:absolute;top:5px;height:18px;font-size:12px;line-height:18px;padding:0 4px;white-space:nowrap;overflow:hidden;color:#fff}
+.sg.g{background:var(--gpu);color:var(--bg)}
+.sg.c{background:var(--cpu);color:var(--bg)}
+.sg.s{background:repeating-linear-gradient(135deg,var(--acc) 0 6px,var(--acc2) 6px 12px)}
+.sg.n{background:var(--net);color:var(--bg)}
+.sg.w{background:transparent;border:1.5px dashed var(--mute);color:var(--mute)}
+.gax{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:10px}
+.gax .tk{position:relative;height:22px;font-size:12.5px;color:var(--mute)}
+.gax .tk span{position:absolute;transform:translateX(-50%)}
+.gh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline;margin-top:26px}
+.gh b{font-size:17px}
+.gh .tot{font-variant-numeric:tabular-nums;font-weight:700;color:var(--acc2);white-space:nowrap}
+.gscroll{overflow-x:auto}.gscroll>div{min-width:620px}
+/* token bars */
+.trow{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr) 6.5em;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.tbar{display:flex;height:30px}
+.tbar div{height:100%;font-size:12px;line-height:30px;padding-left:4px;white-space:nowrap;overflow:hidden;color:var(--bg)}
+.trow .v{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+@media(max-width:640px){.trow{grid-template-columns:minmax(0,1fr) 5.5em}.trow .nm{grid-column:1/-1}}
+/* tables */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--rule)}
+th{font-size:13.5px;color:var(--mute);font-weight:500;border-bottom:2px solid var(--ink)}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td b{font-weight:700}
+.sev{display:inline-block;min-width:2.6em;text-align:center;font-weight:700;font-size:13px;padding:2px 6px;white-space:nowrap}
+.sev.h{background:var(--acc);color:#fff}.sev.m{background:var(--ink);color:var(--bg)}.sev.l{border:1px solid var(--mute);color:var(--mute)}
+code{font-family:"Geist Mono",ui-monospace,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:28px}
+ol.steps{padding-left:1.3em;margin:0}ol.steps li{margin-bottom:8px}
+.callout{border-left:4px solid var(--acc);padding:10px 16px;background:var(--card);margin:16px 0;max-width:90ch}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:10px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12.5px}.stack td.n{text-align:left}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav class="nav scroll"><a href="#top">요약</a><a href="#ladder">TPS 사다리</a><a href="#system">시스템 구성도</a><a href="#latency">토큰 지연</a><a href="#devices">장치별 지연표</a><a href="#risks">레드팀 항목</a><a href="#verify">검증 순서</a></nav>
+
+<header class="band" id="top"><div class="wrap">
+<h1>문서의 64~77 t/s는 “샤딩·동기화가 이미 완벽”을 전제한 값이다. 전제를 걷어내면 29~38 t/s까지 내려간다</h1>
+<p class="lede">기준: <code>홈랩_추론시스템_최종정리.md</code>(2026-12-03), <code>bmk-keyeast/deepseek-homelab</code> docs, <code>bmk-keyeast/tuff</code> README·results·코드. MI50 3장, T8 기준 MTP 없음(영어/한국어/코드). 전력·쿨링은 범위에서 뺐다. 문서의 속도 모델을 그대로 재현해 70/77/64 t/s(문서 71/78/65)를 맞춘 뒤, 가정을 하나씩 실제 조건으로 바꿨다.</p>
+<div class="kpis">
+<div class="kpi"><b>70 / 77 / 64</b><span>문서 모델 재현 (t/s)</span></div>
+<div class="kpi hot"><b>50 / 62 / 43</b><span>FP4 원본이면 VRAM에 전문가 34.5%만 들어감</span></div>
+<div class="kpi hot"><b>33 / 38 / 29</b><span>+ 층별 배리어, 동기화 75µs, dense 실효</span></div>
+<div class="kpi"><b>57 / 67 / 51</b><span>FP4 + 전문가 행 샤딩(GPU·CPU)을 해냈을 때</span></div>
+</div>
+<div class="callout"><b>가장 큰 위험은 숫자가 아니라 코드다.</b> tuff에는 DeepSeek 디코드 경로, HIP/ROCm 백엔드, RDMA·멀티노드, 도어벨 폴링, NUMA 바인딩 코드가 아직 없다. CUDA·tt-metal 백엔드도 실제 하드웨어에서 돌린 적이 없다. 위의 모든 t/s는 측정값이 아니라 모델값이다.</div>
+</div></header>
+
+<section class="band" id="ladder" style="padding-top:0"><div class="wrap">
+<h2>TPS 사다리: 가정 하나를 바꿀 때마다 바늘이 움직이는 곳</h2>
+<p class="mute small">각 줄은 위 줄에 가정 하나를 더한 결과다. 몬테카를로(층 40개 × 토큰 1,200개, 층마다 전문가 6개를 적중률에 따라 GPU/CPU 풀에 배정, 층 시간 = max(GPU, CPU)). 점: 영어 ●, 한국어 ■, 코드 ◆.</p>
+<div class="axis"><div></div><div class="tk" id="ltk"></div><div></div></div>
+<div class="ladder" id="lad"></div>
+<div class="legend"><span><i style="border-radius:50%"></i>영어</span><span><i></i>한국어</span><span><i style="transform:rotate(45deg) scale(.8)"></i>코드</span><span><i style="background:var(--acc);height:4px;vertical-align:3px"></i>레드팀 경로</span></div>
+</div></section>
+
+<section class="band" id="system" style="background:var(--card)"><div class="wrap">
+<h2>현재 홈랩: 2노드 · 7 GPU · 3 메모리 풀 · 4개 소프트웨어 스택</h2>
+<p>리더(HR630X)는 CPU2 소켓 하나에 GPU 4장과 CX3를 몰았고, 팔로워(X99-T8D)는 두 소켓에 GPU 3장과 DDR3 128GB를 나눴다. 주황색은 토큰마다 층당 3번 이상 밟는 임계 경로다.</p>
+<figure>
+<div class="dia">
+<svg viewBox="0 0 1200 760" role="img" aria-label="HR630X 리더와 X99-T8D 팔로워의 소켓, 메모리, PCIe 슬롯, GPU, CX3 연결과 층당 데이터 흐름">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker><marker id="ara" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff4f00"/></marker></defs>
+<g font-size="12.5">
+<!-- leader -->
+<rect x="14" y="14" width="556" height="732" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="30" y="42" font-size="18" font-weight="800">리더 · Lenovo HR630X (1U, 라이저로 본체 밖 장착)</text>
+<text x="30" y="62" opacity=".7">2× Xeon Platinum 8259CL (Cascade Lake, 24C, AVX-512 VNNI), PCIe 3.0</text>
+<rect x="30" y="80" width="170" height="150" fill="none" stroke="currentColor" opacity=".55"/>
+<text x="42" y="102" font-weight="700">CPU1 · 부팅 전용</text>
+<text x="42" y="122" opacity=".8">DDR4 8GB (OS)</text>
+<text x="42" y="142" opacity=".8">x8 슬롯 → NVMe</text>
+<text x="42" y="160" opacity=".8">Engram 196GB fp8</text>
+<text x="42" y="178" opacity=".8">+ 원본 FP4 사본</text>
+<text x="42" y="200" opacity=".8">io_uring 4K 읽기 ~80µs</text>
+<text x="42" y="218" opacity=".8">(0층 뒤로 은닉 목표)</text>
+<line x1="200" y1="155" x2="250" y2="155" stroke="currentColor" stroke-dasharray="4 3"/>
+<text x="206" y="146" font-size="11.5" opacity=".75">UPI</text>
+<rect x="250" y="80" width="300" height="150" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="264" y="102" font-weight="700">CPU2 · 모델 담당 (NUMA node1)</text>
+<text x="264" y="124">DDR4-2133 16GB×4 = 64GB, 4채널</text>
+<text x="264" y="142" opacity=".8">이론 68.3GB/s · 실효 41~48GB/s</text>
+<text x="264" y="160" opacity=".8">1GB 페이지 56개: 콜드 전문가 ≈2,900개</text>
+<text x="264" y="182" fill="#ff4f00" font-weight="700">폴링 코어(isolcpus): 도어벨 + AVX-512 합</text>
+<text x="264" y="200" opacity=".8">콜드 전문가 1개 18.8MB 읽기 ≈ 0.42ms</text>
+<text x="264" y="218" opacity=".8">적응형 캐시 복사원: 94MB/토큰</text>
+<!-- slots -->
+<line x1="400" y1="230" x2="400" y2="262" stroke="currentColor"/>
+<line x1="80" y1="262" x2="520" y2="262" stroke="currentColor"/>
+<g id="L1"><line x1="110" y1="262" x2="110" y2="290" stroke="currentColor"/><text x="30" y="282" font-size="11.5" opacity=".75">슬롯1 x16</text>
+<rect x="30" y="290" width="160" height="150" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="42" y="312" font-weight="800">p150a 32GB</text><text x="42" y="330">Tenstorrent Blackhole</text><text x="42" y="348" opacity=".8">GDDR6 512GB/s</text><text x="42" y="366" opacity=".8">tuff 실효 43% ≈ 220</text><text x="42" y="384" opacity=".8">dense TP + 핫 전문가</text><text x="42" y="402" opacity=".8">BFP4 19.9MB/개</text><text x="42" y="420" fill="#ff4f00">host read ~30µs(가정)</text></g>
+<g><line x1="290" y1="262" x2="290" y2="290" stroke="currentColor"/><text x="206" y="282" font-size="11.5" opacity=".75">슬롯2 x8+x8 (분할 라이저)</text>
+<rect x="206" y="290" width="160" height="150" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="218" y="312" font-weight="800">V100 16GB</text><text x="218" y="330">SXM2 + 어댑터, x8</text><text x="218" y="348" opacity=".8">HBM2 900 → 실효 540</text><text x="218" y="366" opacity=".8">sm_70, 드라이버 580</text><text x="218" y="384" opacity=".8">FP4/FP8 없음 → 언팩</text><text x="218" y="402" opacity=".8">18.8MB ≈ 35µs</text>
+<rect x="382" y="290" width="170" height="150" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="394" y="312" font-weight="800">MI50 #1 16GB</text><text x="394" y="330">gfx906, x8</text><text x="394" y="348" opacity=".8">HBM2 1024 → 실효 ~560</text><text x="394" y="366" opacity=".8">ROCm 버전 고정 필수</text><text x="394" y="384" opacity=".8">tuff에 HIP 백엔드 없음</text><text x="394" y="402" opacity=".8">18.8MB ≈ 33µs</text></g>
+<line x1="470" y1="262" x2="470" y2="275" stroke="currentColor"/>
+<text x="30" y="470" font-size="11.5" opacity=".75">슬롯3 x8+x8</text>
+<line x1="470" y1="275" x2="560" y2="275" stroke="currentColor"/><line x1="560" y1="275" x2="560" y2="470" stroke="currentColor"/>
+<rect x="206" y="478" width="160" height="110" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="218" y="500" font-weight="800">MI50 #2 16GB</text><text x="218" y="518">gfx906, x8</text><text x="218" y="536" opacity=".8">실효 ~560GB/s</text><text x="218" y="554" opacity=".8">핫 전문가 + dense</text>
+<rect x="382" y="478" width="170" height="110" fill="none" stroke="#ff4f00" stroke-width="2.5"/>
+<text x="394" y="500" font-weight="800">CX3 FDR (x8)</text><text x="394" y="518">56Gb/s, 실효 ~6.5GB/s</text><text x="394" y="536" opacity=".8">ibverbs RDMA write</text><text x="394" y="554" opacity=".8">레이턴시 ~1~2µs</text><text x="394" y="572" fill="#ff4f00">tuff에 RDMA 코드 없음</text>
+<line x1="560" y1="470" x2="470" y2="470" stroke="currentColor"/><line x1="470" y1="470" x2="470" y2="478" stroke="currentColor"/><line x1="290" y1="470" x2="290" y2="478" stroke="currentColor"/><line x1="290" y1="470" x2="470" y2="470" stroke="currentColor"/>
+<text x="30" y="616" font-weight="700">리더 합계</text>
+<text x="30" y="636" opacity=".85">VRAM 80GB · GPU 명목 3,460GB/s · 실효 ~1,890GB/s</text>
+<text x="30" y="656" opacity=".85">dense FP8 7.3GB/토큰을 리더에서만 읽으면 ≈ 3.9ms</text>
+<text x="30" y="676" opacity=".85">GPU끼리 P2P 없음(3벤더) → 모든 합은 CPU2 핀드 슬롯 경유</text>
+<text x="30" y="696" opacity=".85">드라이버 공존: tt-kmd + amdgpu(구 ROCm) + NVIDIA 580</text>
+<text x="30" y="724" fill="#ff4f00" font-weight="700">층마다: 부분합 10~40KB ×(장치 수) → 합 → 브로드캐스트 ×3회</text>
+<!-- inter-node -->
+<line x1="552" y1="533" x2="648" y2="533" stroke="#ff4f00" stroke-width="4" marker-end="url(#ara)" marker-start="url(#ara)"/>
+<text x="600" y="512" text-anchor="middle" font-weight="700" fill="#ff4f00">FDR 직결</text>
+<text x="600" y="556" text-anchor="middle" font-size="11.5">층당 82KB×3</text>
+<text x="600" y="572" text-anchor="middle" font-size="11.5">토큰당 ~3MB</text>
+<text x="600" y="588" text-anchor="middle" font-size="11.5">링크의 4.6%</text>
+<!-- follower -->
+<rect x="630" y="14" width="556" height="732" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="646" y="42" font-size="18" font-weight="800">팔로워 · Huananzhi X99-T8D</text>
+<text x="646" y="62" opacity=".7">2× E5 v3/v4 (DDR3 지원 SKU, 미정), PCIe 3.0, QPI 2링크</text>
+<rect x="646" y="80" width="250" height="168" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="660" y="102" font-weight="700">소켓1 (NUMA node0)</text>
+<text x="660" y="124">DDR3-1866 RDIMM 16GB×4 = 64GB</text>
+<text x="660" y="142" opacity=".8">이론 59.7 · 실효 36~42GB/s</text>
+<text x="660" y="160" fill="#ff4f00">1600이면 51.2 / 1333이면 42.7</text>
+<text x="660" y="180" opacity=".8">콜드 전문가 ≈3,200개</text>
+<text x="660" y="198" opacity=".8">18.8MB 읽기 ≈ 0.48ms</text>
+<text x="660" y="216" opacity=".8">FP4 표 조회(pshufb) = port 5</text>
+<text x="660" y="234" opacity=".8">폴링·RDMA 수신 코어</text>
+<line x1="896" y1="164" x2="920" y2="164" stroke="currentColor" stroke-width="2"/><text x="908" y="156" text-anchor="middle" font-size="11" opacity=".75">QPI</text><text x="908" y="182" text-anchor="middle" font-size="11" opacity=".75">15~20</text>
+<rect x="920" y="80" width="250" height="168" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="934" y="102" font-weight="700">소켓2 (NUMA node1)</text>
+<text x="934" y="124">DDR3-1866 RDIMM 16GB×4 = 64GB</text>
+<text x="934" y="142" opacity=".8">이론 59.7 · 실효 36~42GB/s</text>
+<text x="934" y="160" opacity=".8">콜드 전문가 ≈3,200개</text>
+<text x="934" y="180" opacity=".8">18.8MB 읽기 ≈ 0.48ms</text>
+<text x="934" y="198" fill="#ff4f00">층당 미스 0~1개면</text>
+<text x="934" y="216" fill="#ff4f00">두 소켓이 동시에 일하지 않음</text>
+<line x1="771" y1="248" x2="771" y2="280" stroke="currentColor"/><line x1="1045" y1="248" x2="1045" y2="280" stroke="currentColor"/>
+<text x="646" y="276" font-size="11.5" opacity=".75">x16#1 x8+x8</text><text x="1056" y="276" font-size="11.5" opacity=".75">x16#2</text>
+<rect x="646" y="290" width="160" height="150" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="658" y="312" font-weight="800">4060 Ti 16GB</text><text x="658" y="330">sm_89, x8 (7.9GB/s)</text><text x="658" y="348" opacity=".8">288 → 실효 ~173</text><text x="658" y="366" opacity=".8">dense 제외 · 전문가 캐시</text><text x="658" y="384" fill="#ff4f00">18.8MB ≈ 109µs</text><text x="658" y="402" fill="#ff4f00">배리어 제외와 모순</text><text x="658" y="420" opacity=".8">L2 32MB · 프리필 · KV</text>
+<rect x="820" y="290" width="150" height="150" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="832" y="312" font-weight="800">2070S 8GB</text><text x="832" y="330">sm_75, x8</text><text x="832" y="348" opacity=".8">448 → 실효 ~269</text><text x="832" y="366" opacity=".8">보조 dense + 핫</text><text x="832" y="384" opacity=".8">18.8MB ≈ 70µs</text>
+<rect x="996" y="290" width="174" height="150" fill="none" stroke="currentColor" stroke-width="2"/>
+<text x="1008" y="312" font-weight="800">MI50 #3 16GB</text><text x="1008" y="330">gfx906, x16 단독</text><text x="1008" y="348" opacity=".8">실효 ~560GB/s</text><text x="1008" y="366" opacity=".8">핫 전문가</text><text x="1008" y="384" opacity=".8">18.8MB ≈ 33µs</text>
+<line x1="771" y1="440" x2="771" y2="470" stroke="currentColor"/>
+<text x="646" y="466" font-size="11.5" opacity=".75">x16#3 → CX3 (소켓1, 리비전별 배선은 lspci -tv)</text>
+<rect x="646" y="478" width="200" height="110" fill="none" stroke="#ff4f00" stroke-width="2.5"/>
+<text x="658" y="500" font-weight="800">CX3 FDR (x8)</text><text x="658" y="518">스테이징 버퍼와 같은 소켓</text><text x="658" y="536" opacity=".8">반대 소켓이면 QPI 2회</text><text x="658" y="554" opacity=".8">mlx4 · rdma-core</text>
+<text x="870" y="500" font-weight="700">비어 있는 x16</text><text x="870" y="518" opacity=".8">향후 NIC/GPU 여유</text>
+<text x="646" y="616" font-weight="700">팔로워 합계</text>
+<text x="646" y="636" opacity=".85">VRAM 40GB · GPU 명목 1,760GB/s · 실효 ~1,000GB/s</text>
+<text x="646" y="656" fill="#ff4f00">문서 표기 “약 1,600GB/s”는 과대 (×0.6이면 1,056)</text>
+<text x="646" y="676" opacity=".85">dense 후보(4060 Ti 제외) 실효 ~830~880GB/s</text>
+<text x="646" y="696" opacity=".85">드라이버 공존: NVIDIA + amdgpu(구 ROCm)</text>
+<text x="646" y="724" font-weight="700">전체: VRAM 120GB · 램 192GB · 전문가 289GB(FP4)</text>
+</g>
+</svg>
+</div>
+<figcaption>실효 대역폭: GPU 명목×0.6(문서), p150a는 tuff plan.py의 43%, MI50은 배치 1 GEMV 현실치 55%로 잡았다. 전문가 1개 읽기 시간 = 18.8MB ÷ 실효 대역폭. 슬롯-소켓 배선은 T8D 리비전에 따라 다를 수 있다.</figcaption>
+</figure>
+<h3>용량 계산: 왜 “VRAM 53%”가 FP4로는 성립하지 않나</h3>
+<div class="scroll"><table>
+<thead><tr><th>항목</th><th style="text-align:right">값</th><th>계산</th></tr></thead>
+<tbody>
+<tr><td>VRAM 중 전문가에 쓸 수 있는 몫</td><td class="n">≈ 100GB</td><td>120 − dense FP8 7.3 − MTP 헤드 5.6 − KV·작업공간·런타임 컨텍스트 7장 ≈ 7</td></tr>
+<tr><td>FP4 원본(18.8MB)으로 들어가는 전문가</td><td class="n">≈ 5,300개 (34.5%)</td><td>100GB ÷ 18.8MB</td></tr>
+<tr><td>문서가 가정한 53%</td><td class="n">8,141개 = 153GB</td><td>0.53 × 15,360 × 18.8MB — VRAM 120GB를 넘음</td></tr>
+<tr><td>53%가 되려면 필요한 평균 비트</td><td class="n">≈ 2.8비트</td><td>100GB ÷ 8,141개 = 12.3MB → 35.4M 파라미터</td></tr>
+<tr><td>램(1GB 페이지)에 둘 수 있는 몫</td><td class="n">≈ 176GB</td><td>리더 56 + 팔로워 120 → 전체 276GB &lt; 289GB, 약 13GB 부족</td></tr>
+</tbody></table></div>
+<p class="small mute" style="margin-top:10px">문서의 혼합 비트 원칙은 “자주 쓰는 전문가일수록 높은 비트”다. 그런데 VRAM에 올라가는 것이 바로 자주 쓰는 전문가이므로, VRAM 쪽 평균 비트는 낮아지기 어렵다. 53%와 이 원칙은 동시에 지키기 어렵다. 셋 중 하나를 고른다: 핫 전문가 품질을 깎거나(KLD 실측 필요), 34.5%로 적중률을 낮춰 잡거나, VRAM을 늘린다.</p>
+</div></section>
+
+<section class="band" id="latency"><div class="wrap">
+<h2>토큰 하나의 층 하나: 가장 느린 장치가 층 시간을 정한다</h2>
+<p>층마다 세 번 모인다(attention 부분합, 라우팅, 전문가 부분합). 아래는 같은 층의 두 경우를 같은 눈금(0~750µs)에 그렸다. 전부 VRAM에 맞은 층은 4060 Ti가 꼬리를 만들고, 콜드 전문가가 하나라도 빠진 층은 DDR3 소켓 하나가 0.48ms를 혼자 읽는 동안 나머지 6장이 논다.</p>
+<div class="gscroll"><div>
+<div class="gh"><b>A. 6개 전문가 모두 VRAM 적중</b><span class="tot" id="totA"></span></div>
+<div class="gax"><div></div><div class="tk tkx"></div></div>
+<div class="gantt" id="gA"></div>
+<div class="gh"><b>B. 콜드 전문가 1개가 팔로워 소켓2 램에 있음</b><span class="tot" id="totB"></span></div>
+<div class="gax"><div></div><div class="tk tkx"></div></div>
+<div class="gantt" id="gB"></div>
+</div></div>
+<div class="legend"><span><i style="background:var(--gpu)"></i>GPU 연산</span><span><i style="background:var(--cpu)"></i>CPU 연산·메모리</span><span><i style="background:var(--acc)"></i>동기화(폴링·합·브로드캐스트)</span><span><i style="background:var(--net)"></i>CX3 RDMA</span><span><i style="background:none;border:1.5px dashed var(--mute)"></i>깨어나기·대기</span></div>
+<p class="small mute" style="margin-top:10px">적중률 90%면 층당 미스가 하나 이상일 확률은 1 − 0.9⁶ = 47%, 95%면 26%. 즉 40층 중 10~19층이 B 모양이다. 문서 모델은 이 미스를 세 메모리 풀의 합 80GB/s로 나눠 계산하지만, 미스 하나는 한 소켓(36~48GB/s)에서만 읽힌다.</p>
+
+<h3>토큰 1개 시간 분해</h3>
+<div id="tok"></div>
+<div class="legend"><span><i style="background:var(--gpu)"></i>dense</span><span><i style="background:var(--cpu)"></i>전문가(층별 max 합)</span><span><i style="background:var(--acc)"></i>동기화</span></div>
+<p class="small mute" style="margin-top:10px">문서의 동기화 6ms 내역: tail/skew 2.6 · 커널 런치 1.5 · PCIe wire+샤플 0.8 · 폴링+합+라우팅 0.8 · 노드 간 0.3 · 소켓 간 0.1. 같은 문서(optimization.md)가 왕복당 50~100µs, 즉 6~12ms라고도 적었다.</p>
+</div></section>
+
+<section class="band" id="devices" style="background:var(--card)"><div class="wrap">
+<h2>장치별 지연: 층 시간을 정하는 단위들</h2>
+<p class="small mute">“가정”은 tuff가 쓴 미측정 값, “일반 범위”는 공개적으로 흔히 보고되는 범위, “계산”은 이 표의 대역폭에서 나온 값이다. 하드웨어에서 잰 값은 아직 하나도 없다.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>장치</th><th>동작</th><th style="text-align:right">지연</th><th>출처</th><th>층당 영향</th></tr></thead>
+<tbody id="devt"></tbody></table></div>
+</div></section>
+
+<section class="band" id="risks"><div class="wrap">
+<h2>레드팀 항목: 큰 것부터</h2>
+<p class="small mute">영향은 MTP 없는 영어 기준, 다른 항목과 독립이라고 보고 단독으로 넣었을 때의 대략값이다. 항목끼리 겹치므로 더하지 않는다.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>#</th><th>위험</th><th>왜 낮아지나 (근거)</th><th style="text-align:right">영향</th><th>확인 · 대응</th></tr></thead>
+<tbody id="risk"></tbody></table></div>
+</div></section>
+
+<section class="band" id="verify" style="background:var(--card)"><div class="wrap">
+<h2>사기 전에, 그리고 꽂은 직후에 재야 할 순서</h2>
+<div class="cols">
+<div><h3>측정 (모델을 숫자로 바꾸는 순서)</h3>
+<ol class="steps">
+<li><b>왕복 1회 마이크로벤치</b>: 장치마다 10~40KB 부분합을 핀드 슬롯에 쓰고 카운터를 올리는 데까지, p150a·V100·MI50·4060 Ti 각각. 그다음 7장 동시 max. 이 값 × 120~160이 동기화 항이다.</li>
+<li><b>장치별 배치 1 GEMV 실효 대역폭</b>: 5120×2304 FP4 전문가 하나. 60% 가정과 p150a 43%, MI50 55%를 교체한다.</li>
+<li><b>소켓별 STREAM과 FP4 디코드 처리량</b>: <code>bench_bfp</code>을 FP4 e2m1 표 조회판으로, 소켓당 코어 수를 늘려 가며. DIMM 라벨(PC3-14900R인지)과 <code>dmidecode</code> 실제 클럭.</li>
+<li><b>PCIe 링크</b>: <code>lspci -vv</code>의 LnkSta가 8GT/s, 폭이 x8/x16인지. 라이저 장착 후 AER 카운터.</li>
+<li><b>CX3</b>: <code>ib_write_lat</code>(목표 2µs 내외), <code>ib_write_bw</code>.</li>
+<li><b>층별 시간 분포</b>: 평균이 아니라 p50/p95. 미스 있는 층과 없는 층을 따로.</li>
+</ol></div>
+<div><h3>설계 변경 (효과 큰 순)</h3>
+<ol class="steps">
+<li><b>콜드 전문가를 행(row) 단위로 세 풀에 쪼갠다</b>: 미스 하나도 리더·소켓1·소켓2가 동시에 읽게. T8D의 이득은 이게 있어야 생긴다.</li>
+<li><b>핫 전문가도 노드 안 GPU들에 대역폭 비율로 쪼갠다</b>(문서의 4샤딩을 기본값으로). 통째 배치는 가장 느린 카드가 층을 정한다.</li>
+<li><b>4060 Ti는 전문가 캐시에서도 뺀다</b>: MTP 초안 헤드, KV, 프리필 전용.</li>
+<li><b>dense는 리더에서만</b>: 배치 1에서 층을 노드에 나누면 대역폭이 더해지지 않고 시간이 더해진다.</li>
+<li><b>장치마다 발행 스레드 하나</b> + CUDA graph / hipGraph / TT trace로 층 내부를 묶는다. 라우팅이 정해질 때마다 그래프가 끊기므로 세그먼트 수를 센다.</li>
+<li><b>클럭 고정</b>: <code>nvidia-smi -pm 1 -lgc</code>, <code>rocm-smi --setperfdeterminism</code>, CPU C-state 끄기, OpenMP 스핀 대기.</li>
+<li><b>MTP 초안 수를 적중률에 연동</b>: 검증 토큰이 늘면 층당 고유 전문가가 2.1~2.6배라 미스 확률이 급증한다.</li>
+</ol></div>
+</div>
+<h3>이 분석의 한계</h3>
+<p class="small">몬테카를로는 전문가 위치를 VRAM 용량 비율로, 콜드 위치를 램 용량 비율로 무작위 배정했다(빈도 균등 분배가 이상적으로 됐다는 가정에 가깝다). 라우팅의 층 간 상관, 전문가 크기 차이(혼합 비트), MTP는 넣지 않았다. GPU 지연 범위는 일반적으로 보고되는 값이고 이 장비에서 잰 값이 아니다. 계산 스크립트: 저장소의 <code>scripts/redteam/</code> (<code>mc.py</code>, <code>scen.py</code>, <code>swap.py</code>, <code>t8.py</code>).</p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+// TPS ladder: [label, note, en, ko, code, redteam]
+const L=[
+["S0 문서 모델 재현","VRAM 53%, 집계 80GB/s, 동기화 6ms, dense 3.5ms",70.1,76.8,64.3,0],
+["S1 FP4 원본 용량","VRAM 전문가 34.5% → 적중 85/92/79%",50.1,61.6,42.6,1],
+["S2 + 층별 배리어","층마다 max(GPU, CPU), 미스는 한 소켓에서",37.1,44.0,32.7,1],
+["S3 + 동기화 75µs, dense 실효","왕복 120회 × 75µs = 9ms, dense 3.9ms",33.0,38.2,29.3,1],
+["S4 최악","왕복 100µs(12ms) + dense를 노드에 순차 분할(5.4ms)",28.7,32.6,26.0,1],
+["M2 문서 적중률 + 층별 배리어","53%가 맞아도 샤딩이 없으면",49.2,53.5,45.6,0],
+["M FP4 + 행 샤딩 완료","GPU·CPU 풀 모두 쪼개 읽기, 동기화 6ms",57.4,66.5,50.7,0]];
+const MAX=85,ticks=[0,20,40,60,80];
+$("ltk").innerHTML=ticks.map(t=>`<span style="left:${t/MAX*100}%">${t}</span>`).join("")+`<span style="left:100%;transform:translateX(-100%)">t/s</span>`;
+$("lad").innerHTML=L.map(r=>{const v=r.slice(2,5),lo=Math.min(...v),hi=Math.max(...v);return `<div class="lrow"><div class="nm">${r[0]}<small>${r[1]}</small></div><div class="track"><div class="rng${r[5]?" acc":""}" style="left:${lo/MAX*100}%;width:${(hi-lo)/MAX*100}%"></div>${["en","ko","code"].map((k,i)=>`<div class="mk ${k}" style="left:${v[i]/MAX*100}%" title="${v[i]} t/s"></div>`).join("")}</div><div class="v">${v.map(x=>Math.round(x)).join(" / ")}</div></div>`}).join("");
+
+// Gantt: lane, kind, [start,end,label,cls]
+const lanes=["p150a","V100","MI50 #1","MI50 #2","CPU2 폴링 코어","CX3 (양쪽)","MI50 #3","2070S","4060 Ti","T8D 소켓1 CPU","T8D 소켓2 CPU"];
+const sub={"p150a":"리더","V100":"리더","MI50 #1":"리더","MI50 #2":"리더","CPU2 폴링 코어":"리더","CX3 (양쪽)":"링크","MI50 #3":"팔로워","2070S":"팔로워","4060 Ti":"팔로워","T8D 소켓1 CPU":"DDR3","T8D 소켓2 CPU":"DDR3"};
+const common=[
+["p150a",0,78,"attn TP","g"],["V100",0,72,"attn TP","g"],["MI50 #1",0,74,"attn TP","g"],["MI50 #2",0,74,"attn TP","g"],
+["CPU2 폴링 코어",78,128,"① 부분합","s"],["p150a",128,140,"라우터","g"],["CPU2 폴링 코어",140,168,"② 라우팅","s"],
+["CX3 (양쪽)",142,160,"은닉+id","n"],["MI50 #3",0,160,"대기","w"],["2070S",0,160,"대기","w"],["4060 Ti",0,160,"대기","w"]];
+const A=common.concat([
+["p150a",170,260,"전문가 BFP4","g"],["V100",170,205,"전문가","g"],["MI50 #1",170,203,"전문가","g"],["MI50 #2",170,190,"공유 전문가","g"],
+["MI50 #3",166,199,"전문가","g"],["4060 Ti",166,275,"전문가 109µs","g"],["2070S",166,236,"전문가","g"],
+["CX3 (양쪽)",277,292,"부분합","n"],["CPU2 폴링 코어",292,340,"③ 합","s"]]);
+const B=common.concat([
+["p150a",170,260,"전문가 BFP4","g"],["V100",170,205,"전문가","g"],["MI50 #1",170,203,"전문가","g"],["MI50 #2",170,190,"공유 전문가","g"],
+["MI50 #3",166,199,"전문가","g"],["2070S",166,236,"전문가","g"],
+["T8D 소켓2 CPU",162,192,"깨어남","w"],["T8D 소켓2 CPU",192,674,"콜드 18.8MB @39GB/s = 482µs","c"],
+["T8D 소켓1 CPU",162,674,"할 일 없음","w"],["CPU2 폴링 코어",340,690,"폴링하며 대기","w"],
+["CX3 (양쪽)",676,691,"부분합","n"],["CPU2 폴링 코어",691,740,"③ 합","s"]]);
+const T=750;
+document.querySelectorAll(".tkx").forEach(e=>e.innerHTML=[0,100,200,300,400,500,600,700].map(t=>`<span style="left:${t/T*100}%">${t}${t?"":" µs"}</span>`).join(""));
+const g=(id,data)=>{$(id).innerHTML=lanes.map(l=>`<div class="grow"><div class="lb">${l} <small>${sub[l]}</small></div><div class="gt">${data.filter(d=>d[0]===l).map(d=>`<div class="sg ${d[4]}" style="left:${d[1]/T*100}%;width:${(d[2]-d[1])/T*100}%" title="${d[3]} ${d[1]}–${d[2]}µs">${d[3]}</div>`).join("")}</div></div>`).join("");return Math.max(...data.map(d=>d[2]))};
+$("totA").textContent=`층 ≈ ${g("gA",A)}µs`;
+$("totB").textContent=`층 ≈ ${g("gB",B)}µs (2.2배)`;
+
+// token breakdown: [name, dense, experts, sync]
+const TK=[["S0 문서 모델 (영어)",3.5,4.76,6],["S3 레드팀 현실 (영어)",3.9,17.42,9],["S4 최악 (영어)",5.4,17.44,12],["M 샤딩 완료 (영어)",3.9,7.51,6]];
+const TM=36;
+$("tok").innerHTML=TK.map(r=>{const t=r[1]+r[2]+r[3];return `<div class="trow"><div class="nm">${r[0]}</div><div class="tbar"><div style="width:${r[1]/TM*100}%;background:var(--gpu)">${r[1]}</div><div style="width:${r[2]/TM*100}%;background:var(--cpu)">${r[2].toFixed(1)}</div><div style="width:${r[3]/TM*100}%;background:var(--acc)">${r[3]}</div></div><div class="v">${t.toFixed(1)}ms · ${(1000/t).toFixed(0)} t/s</div></div>`}).join("");
+
+// device latency table
+const D=[
+["p150a","호스트 읽기 1회(라우팅·인덱서 결정)","~30µs","가정 (tuff plan.py)","층당 1~3회, 매 배리어 임계 경로"],
+["p150a","연산 호출 1회 발행","~8µs","가정 (tuff)","QFN 단일 카드도 토큰당 604회 = 4.8ms 호스트 시간"],
+["p150a","전문가 1개 BFP4 19.9MB 읽기","~90µs","계산: 220GB/s(43%)","V100의 2.6배 느림"],
+["V100","커널 런치 / 작은 D2H 복사","5~10µs / ~10µs","일반 범위","graph 재생 시 노드당 수 µs"],
+["V100","전문가 1개 18.8MB","~35µs","계산: 540GB/s",""],
+["MI50","커널 런치 / 작은 hipMemcpy","~10µs / 15~30µs","일반 범위 (gfx906, 구 ROCm)","3장 × 층당 3회"],
+["MI50","전문가 1개 18.8MB","~33µs","계산: ~560GB/s(55%)","800GB/s 목표는 미검증"],
+["2070S","전문가 1개 18.8MB","~70µs","계산: 269GB/s",""],
+["4060 Ti","전문가 1개 18.8MB","~109µs","계산: 173GB/s","통째 배치면 층의 꼬리"],
+["CPU2 (DDR4)","콜드 전문가 1개","~420µs","계산: 45GB/s","미스 1개 = 층 1개 +0.4ms"],
+["T8D 소켓 (DDR3)","콜드 전문가 1개","~480µs (1600이면 ~570)","계산: 39 / 33GB/s","다른 소켓은 놀고 있음"],
+["CPU 스레드","C-state에서 깨어나기 · OpenMP fork","10~50µs","일반 범위","스핀 대기로 제거 가능"],
+["폴링 코어","카운터 확인 + AVX-512 합(40KB×7)","2~5µs","계산",""],
+["CX3 FDR","RDMA write 82KB","~2µs + 13µs","일반 범위 + 6.5GB/s",""],
+["QPI","소켓 간 홉","0.1~0.2µs/홉","문서","가중치가 건너면 15~20GB/s로 추락"],
+["PCIe 3.0 x8","전문가 1개 복사(캐시 승격)","~2.9ms","계산: 6.5GB/s","토큰당 5개 = 6~7GB/s, 무중복이면 되쓰기 2배"],
+["NVMe","Engram 4K 임의 읽기","~80µs","일반 범위","프리페치로 은닉, MTP 초안 토큰은 은닉 어려움"],
+["NVMe","전문가 1개가 NVMe로 밀려났을 때","~6ms","계산: 3GB/s","토큰 하나 전체 시간의 절반"]];
+$("devt").innerHTML=D.map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td class="n">${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td></tr>`).join("");
+
+// risks: [sev, title, why, impact, action]
+const R=[
+["h","엔진이 아직 없다","tuff 로드맵에서 DeepSeek 참조 디코드(3단계)·카드 코드(4단계) 미완. HIP/ROCm 백엔드 없음(ops는 CPU·ttnn·CUDA). ibverbs·mbind·도어벨 코드 없음. cuda_ops·ttnn_ops는 하드웨어 미실행. 첫 구현은 보통 모델값의 절반 근처에서 시작한다","미정 (최대)","MI50 백엔드부터 hipify + 실행. 단일 노드 4장 QFN으로 왕복을 먼저 잰다"],
+["h","VRAM 53% 가정이 FP4로는 불가능","120GB에서 FP4 전문가는 ~5,300개(34.5%). 53%는 평균 2.8비트가 필요하고 “핫=고비트” 원칙과 충돌","−29% (70→50)","VRAM 몫을 34.5%로 다시 잡거나, VRAM 전문가 저비트의 KLD를 실측"],
+["h","층별 배리어를 토큰 평균으로 계산","문서는 max(GPU합, CPU합)과 세 풀 합 80GB/s. 실제는 층마다 max: 미스 1개는 한 소켓이 0.42~0.48ms, 통째 배치 GPU는 4060 Ti가 꼬리","−30% (50→37)","행 샤딩: 콜드는 세 풀, 핫은 노드 내 GPU들에"],
+["h","T8D +5~15%의 근거가 같은 착시","층당 미스 0~1개면 두 번째 소켓은 그 층에서 일이 없음. 빈도 균등 분배만으로는 합산 대역폭이 안 나옴","+0~3%로 축소","전문가를 소켓 간 행 분할해야 이득. 분할 후 numastat로 원격 접근 0 확인"],
+["h","동기화 6ms는 측정이 아니다","optimization.md 스스로 왕복 50~100µs → 6~12ms. tuff 가정은 단일 장치 기준(CUDA 25µs, TT 30µs). 7장치·3벤더·2노드의 max이고 인덱서 top-k 결정이 층마다 왕복을 하나 더 만들 수 있음","−10~25%","장치별 왕복 마이크로벤치 → 7장 동시 max"],
+["h","커널 런치 1.5ms가 낙관적","tuff opcount: QFN 단일 p150a도 토큰당 604회 발행 × 8µs = 4.8ms, 호스트 읽기 61회 × 30µs = 1.8ms. DeepSeek는 장치 7개, 라우팅마다 그래프가 끊김","−10~20%","장치별 발행 스레드, 세그먼트 수 계측"],
+["m","p150a에 도어벨 영속 커널이 맞지 않음","CUDA·ROCm은 핀드 메모리 폴링 영속 커널이 가능하지만 tt-metal은 명령 큐·트레이스 재생·호스트 읽기 모델. dense TP 주력이라 매 배리어에 낌. 실효도 tuff는 43%로 봄","dense 3.5→3.9ms","p150a를 배리어 바깥 역할(라우터·대형 핫 전문가)로 옮기는 안 검토"],
+["m","팔로워 GPU 대역폭 과대 + dense 노드 분할","hardware.md “약 1,600GB/s”는 (288+448+1024)×0.6 = 1,056의 오기. 배치 1에서 층을 노드에 나누면 시간이 더해짐","dense 최대 5.4ms","dense는 리더 전용. 팔로워는 전문가만"],
+["m","4060 Ti 역할 모순","“배리어 제외”와 “전문가 캐시”는 양립 불가. 캐시된 전문가가 라우팅되면 그 층은 4060 Ti 109µs를 기다림","층 꼬리 +70µs","MTP 초안·KV·프리필 전용"],
+["m","적중률 표본이 작고 같은 문서 기반","도메인당 1문서 1024토큰, 프로필은 같은 문서 앞 512. 코드=model.py 한 파일. 교사 강제 라우팅. 실제 채팅(시스템 프롬프트, 혼합 주제)은 ‘섞은’ 값보다 낮을 수 있음","적중 −3~8pt","실제 대화 로그로 라우팅 재측정, 주제 전환 시나리오 필수"],
+["m","적응형 캐시 비용","5개/토큰 = 94MB. x8에서 개당 2.9ms, 무중복 계층이면 축출 시 되쓰기. 주제 전환에서 LRU 2개 복사가 81.5%로 정적(88.6%)보다 나빴음(실측)","−3~8%","감쇠 빈도 교체 + 기본 집합 보호, 램 사본 유지 여부 결정"],
+["m","MTP 이득 과대","영어 초안3 n=11, 초안4 n=4, 한국어 초안3 85.7%는 n=7. greedy만. m=3이면 층당 고유 전문가 12.8개 → 적중 90%에서 층 미스 확률 74%","MTP 값 −20~40%","MTP 없는 값으로 계획, 초안 수 적응형"],
+["m","DDR3 실제 클럭","16GB RDIMM 2만 원대는 대개 PC3-12800R(1600)·10600R(1333). E5 v3/v4의 DDR3 1866 지원도 SKU 제한","콜드 −14~29%","DIMM 라벨·dmidecode 확인 후 모델 갱신"],
+["m","CPU FP4 디코드가 port 5에 묶임","FP4 e2m1 표 조회는 pshufb. tuff가 Broadwell/Haswell에서 2배 느린 원인으로 지목(4.8 vs 10GB/s/코어). 폴링 코어 격리 후 소켓당 8~10코어 필요","콜드 −0~30%","BFP4 shuffle-free 형식 재패킹 검토, 소켓당 코어 수 스윕"],
+["l","PCIe 신호 무결성","1U 본체 밖 라이저 + 분할 라이저 → Gen2/x4 협상, AER 재전송으로 지연 스파이크","꼬리 증가","lspci LnkSta, AER 카운터"],
+["l","드라이버 커널 버전 교집합","리더 한 OS에 tt-kmd + 구 ROCm(gfx906) + NVIDIA 580. 하나라도 빠지면 VRAM 16~32GB 손실","VRAM 손실","커널·드라이버 매트릭스 먼저 확정, 버전 고정"],
+["l","GPU·CPU 절전 상태","배치 1 미세 커널 사이 유휴로 P-state 하강, C-state 깨어나기 수십 µs","층당 +10~50µs","클럭 고정, 스핀 대기"],
+["l","긴 컨텍스트","예측은 짧은 컨텍스트 기준. 인덱서는 모든 압축 블록을 점수 매기고 KV 읽기가 컨텍스트에 비례","32k+에서 하락","컨텍스트 4k/32k/128k에서 따로 측정"],
+["l","IOMMU 변환 모드·OS 지터","체크리스트는 IOMMU 활성만 확인. 변환 모드면 대형 DMA마다 IOTLB 미스. SMI·ECC 스크럽·IRQ가 배리어 꼬리","꼬리 증가","iommu=pt(장치 요구 확인), IRQ 친화도, THP never"]];
+$("risk").innerHTML=R.map((r,i)=>`<tr><td><span class="sev ${r[0]}">${i+1}</span></td><td><b>${r[1]}</b></td><td>${r[2]}</td><td class="n">${r[3]}</td><td>${r[4]}</td></tr>`).join("");
+}
+</script>
+</body>
+</html>
