@@ -10,6 +10,7 @@
 | [docs/optimization-plan.md](docs/optimization-plan.md) | **통합 최적화 계획**: 병목 순서(콜드 경로 → 동기화 → 핫 경로 → dense), p150a 활용, 하드웨어 변경, 누적 효과, 엔진에 필요한 것 |
 | [docs/optimization.md](docs/optimization.md) | 장치별 가중치 형식, 전문가 캐시 정책, 동기화, MTP, Engram, 1GB 페이지, 카드별 커널 요령 |
 | [docs/measurements.md](docs/measurements.md) | GitHub Actions에서 실제 가중치로 잰 값과 속도 모델 |
+| [docs/cx3-gdr-port.md](docs/cx3-gdr-port.md) | CX3 Pro(544+FLR)로 최신 커널 GPU RDMA: mlx4 dma-buf 패치, ROCm 내보내기, 검증 순서 |
 | [docs/redteam.md](docs/redteam.md) | 예상 TPS보다 낮아질 수 있는 이유(레드팀), 변경안·T8/T8D·DGX Spark 비교. 그림: [docs/redteam.html](docs/redteam.html) |
 
 ![홈랩 최종 구성](docs/layout.svg)

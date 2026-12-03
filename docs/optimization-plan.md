@@ -49,15 +49,39 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 
 | # | 방법 | 효과 | 비고 |
 |---:|---|---|---|
-| 3.1 | **호스트 스타 리듀스 + 도어벨 폴링**: 각 장치가 부분합을 CPU2 핀드 슬롯에 쓰고 64B 카운터를 올림, `isolcpus` 코어가 폴링하고 AVX-512로 합 | 왕복 목표 10~15µs | CUDA·ROCm은 영속 커널로 |
+| 3.1 | **호스트 스타 리듀스 + 도어벨 폴링**: 각 장치가 부분합을 CPU2 핀드 슬롯에 쓰고 64B 카운터를 올림, `isolcpus` 코어가 폴링하고 AVX-512로 합 | 왕복 목표 10~15µs | **채택.** 노드 안 GPU 간 교환(V100↔MI50 포함)은 전부 이 슬롯으로. CUDA·ROCm은 영속 커널로 |
 | 3.2 | **p150a도 도어벨에 참여**: 호스트가 PCIe 창으로 Tensix L1 슬롯에 직접 쓰고, 상주 커널이 L1 플래그를 폴링, 결과는 카드가 호스트 메모리에 씀 | 층당 호스트 읽기(가정 30µs) 제거 | tt-metal 저수준 커널 필요. fast dispatch 자체가 같은 구조라 가능 |
 | 3.3 | **라우팅·인덱서 top-k를 p150a SRAM에서 끝냄** (라우터 BFP8 약 83MB 상주) | 라우팅 GEMV 수 µs, DRAM 83MB/토큰 절약 | id만 호스트 슬롯으로 |
 | 3.4 | **장치는 결과 하나만**: 맡은 전문가 출력에 게이트 가중치를 곱해 미리 더한 벡터 하나 | 슬롯 수·합 시간 감소 | |
 | 3.5 | **장치마다 발행 스레드 하나** + CUDA graph / hipGraph / TT trace | 커널 런치(단일 p150a도 토큰당 604회) 은닉 | 라우팅마다 그래프가 끊기므로 세그먼트 수를 계측 |
 | 3.6 | **커널 퓨전**: Sinkhorn 20회, 인덱서, Hadamard | −0.7ms(원안 추정) | |
 | 3.7 | **배리어 3 → 2** | −1.0ms(원안 추정) | 데이터 의존성 2개는 남는다 |
-| 3.8 | **같은 소켓 MI50끼리 P2P 사전합** (리더 #1·#2) | +1~3% | QPI 건너는 P2P는 기대하지 않음. CX3(mlx4)는 GPU 메모리 직접 RDMA 불가라 스테이징은 남음 |
+| 3.8 | **같은 소켓 MI50끼리 P2P 사전합** (리더 #1·#2) | +1~3% | QPI 건너는 P2P는 기대하지 않음. 기본 mlx4는 GPU 메모리 직접 RDMA 불가라 스테이징은 남음(3.10) |
 | 3.9 | **지터 제거**: GPU 클럭 고정(`nvidia-smi -pm 1 -lgc`, `rocm-smi --setperfdeterminism`), `transparent_hugepage=never`, IRQ 친화도, `iommu=pt`(장치 요구 확인) | 꼬리 감소 | |
+| 3.10 | **544+FLR(CX3 Pro)로 GPU RDMA**: mlx4_ib에 `reg_user_mr_dmabuf`(`ib_umem_dmabuf_get_pinned`) + rdma-core mlx4 훅을 직접 패치 | 0~2% | **진행.** 받는 쪽 VRAM만 GDR, 보내는 쪽은 3.1 슬롯. 계획: [cx3-gdr-port.md](cx3-gdr-port.md) |
+| 3.11 | **V100 ↔ MI50 직접 P2P** | 0~1% | **안 함.** 표준 경로 없음, 3.1 슬롯으로 대신함. 아래 3a |
+
+
+### 3a. GPU RDMA·P2P 메모
+
+- **NIC:** HP 544+FLR-QSFP = ConnectX-3 Pro, `mlx4`. MLNX_OFED는 4.9 LTS가 마지막(5.1부터 CX3 제외), 커널 5.6 이상에서 DKMS 빌드 실패 보고.
+  최신 커널 inbox mlx4·rdma-core는 계속 동작한다. 펌웨어 버전은 드라이버 기능과 무관.
+- **경로 A (채택, 최신 커널, 상세: [cx3-gdr-port.md](cx3-gdr-port.md)):** GPU가 VRAM을 dma-buf로 내보내고(ROCm `hsa_amd_portable_export_dmabuf`, NVIDIA 오픈 모듈) NIC가 `ibv_reg_dmabuf_mr`로 등록.
+  mlx4에는 이 등록이 없으므로 직접 추가: 커널 mlx4_ib 80~120줄(`ib_umem_dmabuf_get_pinned` + 기존 MTT 쓰기 재사용) + rdma-core mlx4 프로바이더 20줄.
+  확인: 잘못된 fd로 `ibv_reg_dmabuf_mr` → `EBADF`면 경로가 살아 있음(UCX 방식).
+- **경로 B (비권장):** MLNX_OFED 4.9 + 커널 ≤5.4 + 구 ROCm amdp2p / `nvidia-peermem`. 두 노드가 20.04 시절 스택에 묶여 tt-metal·tuff 빌드와 충돌.
+- **조건:** 같은 루트 컴플렉스만(QPI 건너기 불가) → 팔로워는 소켓1의 MI50 #4·4060 Ti ↔ CX3, 리더는 CPU2 아래 장치 ↔ CX3.
+  `pci_p2pdma` 허용 목록에 Xeon E5 v3(`0x2f00`)·v4(`0x6f00`, 같은 호스트 브리지 조건)와 Skylake/Cascade Lake(`0x2020`, `0x2030~0x2033`)가 이미 있다. `iommu=pt` 또는 끔.
+  `hsa_amd_portable_export_dmabuf`는 ROCm 5.6부터 있어 gfx906 지원 버전(5.7, 6.x)에서 쓸 수 있다. 반환 offset을 MR에 넘길 것.
+- **NVIDIA:** 4060 Ti는 오픈 모듈로 dma-buf 내보내기는 되나 GeForce GDR은 공식 지원 대상이 아님. V100은 오픈 모듈 미지원이라 `nvidia-peermem`(= 경로 B)만 남는다.
+- **Resizable BAR는 필요 없다.** X99-T8D(C612)는 공식 ReBAR가 없고(비공식 UEFI 모드는 가능할 수 있음) Above 4G Decoding만 켜면 된다.
+  MI50·V100은 VRAM 전체 크기의 고정 대형 BAR를 갖고(MI50은 Above 4G 없이는 부팅조차 어려움), 4060 Ti는 BAR1 256MB지만
+  RDMA·도어벨 버퍼는 수십 KB라 충분하다. GPU는 가중치를 자기 VRAM에서 읽으므로 CPU의 VRAM 접근 폭은 decode와 무관.
+  단, 라데온 VII 등으로 vBIOS를 바꾼 MI50은 `lspci -vv`로 BAR 크기를 확인할 것.
+- **V100 ↔ MI50:** CUDA P2P는 NVIDIA끼리만, V100은 dma-buf 내보내기도 없다. 이론상 MI50 VRAM BAR를 mmap해서
+  `cudaHostRegister(..., cudaHostRegisterIoMemory)`로 V100에 등록하는 해킹은 있으나 검증 사례가 없고, 오가는 양이 층당 수십 KB라 이득은 1% 미만.
+- **이득:** 노드 간 데이터는 층당 수십 KB 부분합. GPU 직접 송신은 층당 PCIe 복사 몇 µs → 토큰당 0.1~0.3ms(약 1%).
+  팔로워 GPU 부분합은 어차피 호스트에서 CPU 콜드 전문가 출력과 합쳐야 해서 효과가 더 줄어든다.
 
 ## 4. GPU 핫 전문가 경로
 
@@ -111,6 +135,7 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 | 3 | 팔로워 X99-T8D | T8 대비 +6~19% | 유지 |
 | 선택 | 4060 Ti → MI50 | TPS +1% 남짓, 팔로워 ROCm 단일화 | 프리필 FP8 텐서코어 손실과 맞바꿈 |
 | 안 함 | NIC 추가, 3-NIC 링 | ±0% 이하 | 링크 4.6% 사용, 링은 단계가 더 많음 |
+| 안 함 | Resizable BAR 바이오스 모드 | 0% | 대형 BAR 고정 카드 + Above 4G로 충분 (3a) |
 | 안 함 | p150a 코어 언락 | decode 0, 위험 | 위 6 |
 
 ## 10. 누적 효과 (MTP 없음, 영어 / 한국어 / 코드, t/s)
