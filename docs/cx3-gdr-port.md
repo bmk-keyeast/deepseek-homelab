@@ -154,7 +154,9 @@ close(fd);                                            // MR이 참조를 잡고 
 // 원격 노드는 rkey + (uintptr_t)buf로 RDMA WRITE
 ```
 
-- **받는 쪽만 GPU, 보내는 쪽은 호스트 핀드 버퍼.** Intel Xeon(특히 Haswell/Broadwell-EP)은 장치가 다른 장치의 BAR를 **읽는** P2P가 느리다는 보고가 많다.
+- **MI50 ↔ MI50 노드 간 GDR은 양방향 모두 가능하다.** 양쪽 MI50이 각자 CX3와 같은 소켓이면(리더 #1·#2, 팔로워 #4) 보내는 쪽 VRAM과 받는 쪽 VRAM을 둘 다 MR로 등록할 수 있다.
+- **시작은 받는 쪽만 GPU, 보내는 쪽은 호스트 핀드 버퍼.** Intel Xeon(특히 Haswell/Broadwell-EP)은 장치가 다른 장치의 BAR를 **읽는** P2P가 느리다는 보고가 많다.
+  송신 VRAM 직접 등록은 7-5에서 `ib_read_bw`·송신 쪽 GPU 버퍼로 재 보고, 빠르면 그때 켠다(리더 Cascade Lake 쪽이 상대적으로 유리할 수 있음).
   RDMA WRITE에서 송신 NIC는 로컬 메모리를 읽고 수신 NIC는 원격 메모리에 쓰므로, 수신 VRAM 쓰기(P2P write)만 쓰는 구성이 안전하다.
   어차피 송신 데이터(부분합)는 [3.1](optimization-plan.md)의 호스트 핀드 슬롯에 이미 모여 있다.
 - **GPU가 플래그를 폴링할 때:** NIC가 쓴 VRAM은 GPU L2를 거치지 않는다. 시스템 범위 acquire 로드
