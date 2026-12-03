@@ -20,6 +20,8 @@
 
 ![홈랩 최종 구성](layout.svg)
 
+> 그림은 **2070S → MI50 교체, X99-T8D** 기준이다. 아래 배치·표는 원안(MI50 3장, X99-T8)이다. 바꾼 근거는 [optimization-plan.md](optimization-plan.md)와 [redteam.md](redteam.md).
+
 ```
 HR630X CPU2 (리더, DDR4 64GB 4채널)              X99-T8 (팔로워, DDR3 128GB 쿼드채널)
  ├ 슬롯1 x16    p150a 32GB                        ├ 슬롯1 x8+x8  4060 Ti 16GB + 2070S 8GB
