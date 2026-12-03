@@ -10,6 +10,7 @@
 | [docs/optimization-plan.md](docs/optimization-plan.md) | **통합 최적화 계획**: 병목 순서(콜드 경로 → 동기화 → 핫 경로 → dense), p150a 활용, 하드웨어 변경, 누적 효과, 엔진에 필요한 것 |
 | [docs/optimization.md](docs/optimization.md) | 장치별 가중치 형식, 전문가 캐시 정책, 동기화, MTP, Engram, 1GB 페이지, 카드별 커널 요령 |
 | [docs/measurements.md](docs/measurements.md) | GitHub Actions에서 실제 가중치로 잰 값과 속도 모델 |
+| [docs/step5.md](docs/step5.md) | **추후 구동 예정 모델** StepFun Step 5: 구조, 크기, 홈랩 적재 조건, 예상 속도 |
 | [docs/hot-expert-adapt.md](docs/hot-expert-adapt.md) | 작업별로 바뀌는 핫 전문가 동적 보정: Strata·Basalt 방식 비교와 우리 설계 |
 | [docs/cx3-gdr-port.md](docs/cx3-gdr-port.md) | CX3 Pro(544+FLR)로 최신 커널 GPU RDMA: mlx4 dma-buf 패치, ROCm 내보내기, 검증 순서 |
 | [docs/redteam.md](docs/redteam.md) | 예상 TPS보다 낮아질 수 있는 이유(레드팀), 변경안·T8/T8D·DGX Spark 비교. 그림: [docs/redteam.html](docs/redteam.html) |
@@ -116,6 +117,15 @@
   V4-Flash용 DFlash 초안은 [RedHatAI](https://huggingface.co/RedHatAI/DeepSeek-V4-Flash-speculator.dflash) 등이 있지만 V4.1·HC 대응은 확인 필요.
 - 초안 비용: DSpark 0.4ms + 초안당 0.3ms, DMTP 1.5ms(MTP 1회 + DFlash 1회). DMTP 토큰/스텝은 4.3에서 자른다(HyperDFlash 최고 벤치값).
 - **모든 값은 모델값이다.** DSpark 수락률 표본이 작고(텍스트당 수십 위치) greedy만 쟀다. 샘플링(T>0)이면 최악 쪽에 가깝다.
+
+## 추후 구동 예정 모델: StepFun Step 5
+
+정식판은 2026-12-01 API 전용으로 나왔고 가중치는 공개 예정이다. 공개된 Preview와 구조가 같다고 보고 계산했다. 상세: [docs/step5.md](docs/step5.md).
+
+- 600B / 활성 27B, 92층(MoE 88층 × 352개 중 8개, 전문가 18.87M), MTP 3층, 1M 컨텍스트. NVFP4 전문가 329GB + FP8 비전문가 13.3GB.
+- **HR630X CPU1에 DDR4 64GB 이상이 있어야 올라간다** (지금은 램 48GB 부족).
+- 예상 (MTP 3층, 영어 / 한국어 / 코드): 낮음 33 / 41 / 46, 최상 47 / 58 / 69, 극한 84 / 94 / 140 t/s. V4.1의 약 절반이다.
+  층이 92개라 동기화 최적화가 V4.1보다 더 중요하다.
 
 ## 출처
 
