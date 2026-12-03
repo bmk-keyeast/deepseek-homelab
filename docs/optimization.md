@@ -112,7 +112,7 @@ Cascade Lake(8259CL)와 X99 노드의 Haswell·Broadwell(E5 v3·v4) 모두 1GB �
 
 | 카드 | 역할 | 요령 |
 |---|---|---|
-| p150a | dense 텐서 병렬 + 핫 전문가, QFN BFP4 주력 | BFP4는 Tensix FPU가 바로 읽는다. 입력 활성화(10~40KB)는 NoC 멀티캐스트로 모든 코어 SRAM에 한 번만 복사한다. 온칩 SRAM 약 210MB에는 **라우터 가중치(40층 × 384 × 5120 bf16 = 157MB)와 활성화**를 둔다. 공유 전문가는 40층 합 1.4G 파라미터라 SRAM에 안 들어간다. EXL3 디코딩은 Tensix에서 연산이 막힐 수 있으니 원본 FP4 직접 디코딩이나 BFP4로 둔다 |
+| p150a | dense 텐서 병렬 + 핫 전문가, QFN BFP4 주력 | BFP4는 Tensix FPU가 바로 읽는다. 입력 활성화(10~40KB)는 NoC 멀티캐스트로 모든 코어 SRAM에 한 번만 복사한다. 온칩 SRAM 180MB에는 **라우터 가중치와 활성화**를 둔다. 라우터는 40층 × 384 × 5120이라 bf16이면 157MB로 SRAM이 거의 다 차므로 BFP8(약 83MB)로 둔다. 공유 전문가는 40층 합 1.4G 파라미터라 SRAM에 안 들어간다. EXL3 디코딩은 Tensix에서 연산이 막힐 수 있으니 원본 FP4 직접 디코딩이나 BFP4로 둔다 |
 | V100 | 가장 빠른 핫 전문가 + dense | BF16·cp.async 없음. 드라이버 580 계열에 고정 (Volta 마지막 지원). 디코드(m=1~4)는 128비트 로드 → 레지스터 비트 연산으로 FP4/EXL3를 half2로 풀기 → `__hfma2` 누적 → 워프 리듀스 직전에 FP32로. 실효 약 720~750GB/s 목표. 프리필은 FP16 텐서코어(wmma) |
 | MI50 | 핫 전문가 + dense | `dwordx4` 로드 + `v_dot4`/`v_dot8`, 64레인 wavefront. 실효 800GB/s 이상 목표. HIP 백엔드는 CUDA 백엔드를 hipify로 옮긴다 |
 | 2070S | 보조 dense + 핫 전문가 | 8GB라 KV를 많이 두지 않는다. 디코드는 V100과 같은 half2 커널, 프리필은 INT8/INT4 `mma.sync` |

@@ -6,7 +6,7 @@
 |---|---|---|
 | Lenovo HR630X (리더) | 구매 예정 (본체+CPU 13만 원, 예산 외) | 2소켓 Xeon Platinum 8259CL. **CPU2만 일한다**: PCIe x16 × 3 (x8x8 분할 가능), DDR4-2133 16GB × 4 (4채널, 64GB). CPU1은 부팅용 8GB, PCIe x16 + x8 |
 | Huananzhi X99-T8 (팔로워) | 보드 보유, **CPU 미정** (DDR3 지원 E5 v3, 또는 v4 중 2686 v4·2696 v4만) | DDR3 ECC REG 8슬롯 쿼드채널 (공식 1866/1600/1333, 채널당 2장 1600 실사례), PCIe x16 × 2 (x8x8 분할) + x4 |
-| Tenstorrent Blackhole p150a | 보유 | 32GB GDDR6, 512GB/s, Tensix 140코어, 온칩 SRAM 약 210MB |
+| Tenstorrent Blackhole p150a | 보유 | 32GB GDDR6, 512GB/s, Tensix 120코어, 온칩 SRAM 180MB (코어당 1.5MB), BFP8 664 TFLOPS, QSFP-DD 800G × 4 |
 | NVIDIA V100 16GB (SXM2 + 어댑터) | 보유 | sm_70, HBM2 900GB/s, FP16 텐서코어 (BF16·cp.async 없음) |
 | RTX 4060 Ti 16GB | 보유 | sm_89, 288GB/s, L2 32MB, FP8 텐서코어 |
 | RTX 2070 Super 8GB | 보유 | sm_75, 448GB/s |
