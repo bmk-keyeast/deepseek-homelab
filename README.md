@@ -12,6 +12,7 @@
 | [docs/measurements.md](docs/measurements.md) | GitHub Actions에서 실제 가중치로 잰 값과 속도 모델 |
 | [docs/step5.md](docs/step5.md) | **추후 구동 예정 모델** StepFun Step 5: 구조, 크기, 홈랩 적재 조건, 예상 속도 |
 | [docs/hot-expert-adapt.md](docs/hot-expert-adapt.md) | 작업별로 바뀌는 핫 전문가 동적 보정: Strata·Basalt 방식 비교와 우리 설계 |
+| [docs/community-cases.md](docs/community-cases.md) | 커뮤니티 검증 사례(NVMe prefix 캐시, 혼합 비트 KLD, DMTP, V100 HBM 언락, MI50 Strata)와 tuff 적용안 |
 | [docs/cx3-gdr-port.md](docs/cx3-gdr-port.md) | CX3 Pro(544+FLR)로 최신 커널 GPU RDMA: mlx4 dma-buf 패치, ROCm 내보내기, 검증 순서 |
 | [docs/redteam.md](docs/redteam.md) | 예상 TPS보다 낮아질 수 있는 이유(레드팀), 변경안·T8/T8D·DGX Spark 비교. 그림: [docs/redteam.html](docs/redteam.html) |
 
@@ -88,6 +89,8 @@
 - **MTP 적용 최종 예상 (DMTP, 영어 / 한국어 / 코드):** 최악 37 / 46 / 60, 중간 66 / 86 / 107, 최상 89 / 117 / 143 t/s. 아래 [최종 예상 TPS](#최종-예상-tps-mtp-적용).
 - **큰 폭 상승 후보 (최상 기준 MTP 없음 67 → 87 t/s, DMTP 영어 89 → 130):** HR630X CPU1에 램을 채워 네 번째 콜드 풀, 콜드 전문가만 2.25비트,
   캐시 인지 라우팅(옵트인). 동기화를 2~3ms까지 줄이면(라우터 복제, 밀어 넣기만, 동적 배리어) MTP 없이 약 111~125 t/s(영어). [optimization-plan](docs/optimization-plan.md) 2.8~2.10, 3.12~3.16.
+- **커뮤니티 검증 사례를 엔진에 반영한다:** NVMe 영구 prefix 캐시(150K 복원 2.6초 vs prefill 58.6초 사례), Responses 방식 대화 이어가기,
+  전문가별 혼합 비트 + KLD 관문, 한국어를 섞은 DMTP 드래프터, V100 HBM 언락(냉각 확인 뒤, ECC 유지). [docs/community-cases.md](docs/community-cases.md).
 - **작업별 핫 전문가는 동적으로 보정한다** (감쇠 카운터, 작은 라운드, 도메인 프로필 저장). [docs/hot-expert-adapt.md](docs/hot-expert-adapt.md).
 - **1순위 병목은 콜드 전문가 미스다.** 미스 하나를 소켓 하나가 0.42~0.48ms 동안 혼자 읽는다(메모리 대역폭 병목). 2순위는 층당 동기화.
   할 일의 순서: [docs/optimization-plan.md](docs/optimization-plan.md).
