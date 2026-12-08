@@ -2,7 +2,7 @@
 
 HP 544+FLR-QSFP(ConnectX-3 Pro, `mlx4`)로 최신 커널에서 GPU 메모리에 직접 RDMA를 하기 위한 계획.
 구버전 방식(MLNX_OFED 4.9 peer-memory + amdp2p / `nvidia-peermem`)은 쓰지 않고,
-**업스트림 dma-buf 경로에 mlx4를 끼워 넣는다.** 기대 이득은 0~2%라 [최적화 계획](optimization-plan.md) 3.1(호스트 핀드 슬롯)이 먼저 돌아간 뒤에 한다.
+**업스트림 dma-buf 경로에 mlx4를 끼워 넣는다.** 기대 이득은 0~2%라 [최적화 계획](../archive/optimization-plan.md) 3.1(호스트 핀드 슬롯)이 먼저 돌아간 뒤에 한다.
 
 > 아래 소스 위치는 2026-12 기준 `torvalds/linux` master, `linux-rdma/rdma-core` master, `ROCm/ROCR-Runtime` 태그를 직접 읽고 적었다.
 > 시그니처는 커널 버전마다 조금씩 다르니 쓰는 커널 트리에 맞춘다.
@@ -158,7 +158,7 @@ close(fd);                                            // MR이 참조를 잡고 
 - **시작은 받는 쪽만 GPU, 보내는 쪽은 호스트 핀드 버퍼.** Intel Xeon(특히 Haswell/Broadwell-EP)은 장치가 다른 장치의 BAR를 **읽는** P2P가 느리다는 보고가 많다.
   송신 VRAM 직접 등록은 7-5에서 `ib_read_bw`·송신 쪽 GPU 버퍼로 재 보고, 빠르면 그때 켠다(리더 Cascade Lake 쪽이 상대적으로 유리할 수 있음).
   RDMA WRITE에서 송신 NIC는 로컬 메모리를 읽고 수신 NIC는 원격 메모리에 쓰므로, 수신 VRAM 쓰기(P2P write)만 쓰는 구성이 안전하다.
-  어차피 송신 데이터(부분합)는 [3.1](optimization-plan.md)의 호스트 핀드 슬롯에 이미 모여 있다.
+  어차피 송신 데이터(부분합)는 [3.1](../archive/optimization-plan.md)의 호스트 핀드 슬롯에 이미 모여 있다.
 - **GPU가 플래그를 폴링할 때:** NIC가 쓴 VRAM은 GPU L2를 거치지 않는다. 시스템 범위 acquire 로드
   (`__hip_atomic_load(p, __ATOMIC_ACQUIRE, __HIP_MEMORY_SCOPE_SYSTEM)`)로 읽고, 데이터를 먼저 쓰고 플래그를 마지막에 쓰는
   RDMA WRITE 순서(같은 QP 안에서 순서 보장)를 지킨다. 실제로 오래된 L2 줄이 보이는지는 실측.

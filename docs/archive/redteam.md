@@ -3,7 +3,7 @@
 > 작성일: 2026-12-03. 대상: DeepSeek-V4.1-Flash-1017, 리더 HR630X + 팔로워 X99-T8D.
 > **기준 구성: 원안(MI50 3장)에서 2070S를 MI50으로 교체**(MI50 4장, VRAM 128GB). p150a 실효 대역폭은 tt-metal 배치 1 실측 범위 상단인 58%.
 > 전력·냉각은 범위에서 뺐다. 그림과 장치별 지연 타임라인은 [redteam.html](redteam.html)(브라우저로 열기).
-> 계산 스크립트: [`scripts/redteam/`](../scripts/redteam).
+> 계산 스크립트: [`scripts/redteam/`](../../scripts/redteam).
 
 ## 결론
 

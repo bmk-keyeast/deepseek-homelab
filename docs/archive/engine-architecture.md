@@ -1,8 +1,8 @@
 # tuff 최종 엔진 구성
 
 > 작성일: 2026-12-08. DeepSeek-V4.1-Flash-1017을 리더 HR630X + 팔로워 X99-T8D(VRAM 128GB, MI50 4장)에서 돌리는 [tuff](https://github.com/bmk-keyeast/tuff)의 최종 구조다.
-> VoltaXceed·Strata·Basalt의 문서와 소스, 커뮤니티 사례([community-cases](community-cases.md))를 보고 정했다.
-> 수치는 모델값이며 하드웨어 실측은 아직 없다. 병목 순서와 개별 최적화는 [optimization-plan](optimization-plan.md), 캐시 상세는 [hot-expert-adapt](hot-expert-adapt.md).
+> VoltaXceed·Strata·Basalt의 문서와 소스, 커뮤니티 사례([community-cases](../details/community-cases.md))를 보고 정했다.
+> 수치는 모델값이며 하드웨어 실측은 아직 없다. 병목 순서와 개별 최적화는 [optimization-plan](optimization-plan.md), 캐시 상세는 [hot-expert-adapt](../details/expert-cache.md).
 
 ## 0. 한 장 요약
 
@@ -32,7 +32,7 @@
 - 채널의 [RTX 5050 비교](https://arca.live/b/aihomelab/188412917)는 VX가 높게 나왔지만, 작성자 스스로 "Strata는 5050 + 저램 + 윈도우 환경을 고려하지 않았다"고 했다. 램 32GB라 Strata가 NVMe 스트리밍으로 떨어진 조건이다.
 - Basalt([#153](https://github.com/jesdga95/basalt/issues/153))는 Strata 대비 2×5070에서 150 vs 124 t/s를 보고했지만 캐시 인지 라우팅(출력이 바뀌는 옵션)을 켠 수치다.
 
-### 1.2 우리 구성 시뮬레이션 ([scripts/redteam/sched_cmp.py](../scripts/redteam/sched_cmp.py))
+### 1.2 우리 구성 시뮬레이션 ([scripts/redteam/sched_cmp.py](../../scripts/redteam/sched_cmp.py))
 
 최상 시나리오, 홈 소켓 하나가 전문가를 통째로 계산하는 단순 모델(행 분할 없음)에서 방식만 바꿨다. 영어 / 한국어 / 코드, t/s.
 
@@ -120,10 +120,10 @@
 
 ## 6. 전문가 캐싱·CPU 오프로딩
 
-상세 설계는 [hot-expert-adapt](hot-expert-adapt.md). 우리 구성에 맞춘 핵심만:
+상세 설계는 [hot-expert-adapt](../details/expert-cache.md). 우리 구성에 맞춘 핵심만:
 
 - **청크 = 행 조각.** 콜드 전문가는 행 단위로 소켓 풀에 나뉘어 있다(2.1). 각 소켓은 자기 행 조각만 청크로 발행하고 **소켓을 넘어 훔치지 않는다**(가중치는 QPI·UPI를 건너지 않음). GPU 폴백도 같은 노드 GPU만.
-- **가치 = p_use × t_save × ρ(층) / 바이트.** 콜드 전문가는 모든 풀에 행 분할되므로 t_save는 전문가마다 같다. VRAM은 핫 전문가 순서로 채우고, 콜드 사이에 DDR4/DDR3 구분은 없다. DDR3 속도는 행 분할 비율(시작 시 실측)로 맞춘다. 비율을 틀리면 −7%, 맞추면 DDR3 1333에서도 −2% 안팎([3.7](hot-expert-adapt.md#37-콜드-전문가-램-배치)).
+- **가치 = p_use × t_save × ρ(층) / 바이트.** 콜드 전문가는 모든 풀에 행 분할되므로 t_save는 전문가마다 같다. VRAM은 핫 전문가 순서로 채우고, 콜드 사이에 DDR4/DDR3 구분은 없다. DDR3 속도는 행 분할 비율(시작 시 실측)로 맞춘다. 비율을 틀리면 −7%, 맞추면 DDR3 1333에서도 −2% 안팎([3.7](../details/expert-cache.md#37-콜드-전문가-램-배치)).
 - **두 노드 캐시는 전역 결정 하나로 움직인다.** 적중은 두 노드 GPU가 모두 자기 몫 행을 가질 때만이다. 리더 허브가 승격·강등과 에포크를 층당 메시지에 실어 보내고, 각 노드는 자기 램에서 자기 행만 복사한다([storage-network 8](storage-network.md#8-팔로워의-핫-전문가-캐싱)).
 - **WaterFill은 그대로 둔다.** 지금 계산으로는 "전부 CPU"가 답이지만, 창 R이 커지거나(같은 전문가를 여러 행이 써서 착지 이득↑) 링크가 바뀌면 답이 바뀐다.
 - **교체 복사는 CPU 풀이 놀 때만**(dense·동기화 구간, 전부 적중한 층). 링크 대역폭이 아니라 **DRAM 대역폭**을 가격으로 쓴다.
@@ -196,7 +196,7 @@
 | 4060 Ti | 같은 독점 드라이버(팔로워) | |
 | MI50 | ROCm (gfx906 지원 마지막 판과 최신판을 재 보고 고정) | 커널 기준선: Strata gfx906 포크 |
 | p150a | tt-metal 고정 버전 | 펌웨어 업데이트 금지 구간 확인 |
-| NIC | inbox mlx4 + 직접 패치 dma-buf | [cx3-gdr-port](cx3-gdr-port.md) |
+| NIC | inbox mlx4 + 직접 패치 dma-buf | [cx3-gdr-port](../details/cx3-gdr-port.md) |
 
 ## 15. tuff 모듈 구성
 
@@ -245,4 +245,4 @@ tuff/
 - VoltaXceed: [README](https://github.com/wjsghk7664/VoltaXceed), [ARCHITECTURE](https://github.com/wjsghk7664/VoltaXceed/blob/main/docs/ARCHITECTURE.md), [BENCHMARKS](https://github.com/wjsghk7664/VoltaXceed/blob/main/docs/BENCHMARKS.md), 소스 `src/offload/`, `src/tier/`, `src/spec/`
 - Strata: [HOW_IT_WORKS](https://github.com/Niko1221/Strata/blob/main/docs/HOW_IT_WORKS.md), [DETAILS](https://github.com/Niko1221/Strata/blob/main/docs/DETAILS.md), [BATCHED_DMA](https://github.com/Niko1221/Strata/blob/main/docs/BATCHED_DMA.md), [DISJOINT_EXPERT_CACHE](https://github.com/Niko1221/Strata/blob/main/docs/DISJOINT_EXPERT_CACHE.md), `engine/src/core/expert_cache.cpp`, `pcie_share_rule_test.cpp`
 - Basalt: [README](https://github.com/jesdga95/basalt), [adaptive](https://github.com/jesdga95/basalt/blob/main/docs/configuration/adaptive.md), [gpus](https://github.com/jesdga95/basalt/blob/main/docs/configuration/gpus.md), [deepseek41](https://github.com/jesdga95/basalt/blob/main/docs/models/deepseek41.md), [#278](https://github.com/jesdga95/basalt/issues/278), [#153](https://github.com/jesdga95/basalt/issues/153)
-- 커뮤니티 사례: [community-cases](community-cases.md)
+- 커뮤니티 사례: [community-cases](../details/community-cases.md)

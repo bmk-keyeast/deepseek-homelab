@@ -1,7 +1,7 @@
 # 커뮤니티 검증 사례와 엔진(tuff) 적용안
 
 [AI 로컬 홈랩 채널(arca.live)](https://arca.live/b/aihomelab)에서 우리 구성과 겹치는 글을 2026-12-04에 읽고 정리했다.
-수치는 **작성자가 보고한 값**이다. 우리가 잰 값이 아니다. 각 항목의 "우리 검증"은 하드웨어 입고 뒤 [측정 먼저](optimization-plan.md#1-측정-먼저-하드웨어-입고-직후) 단계에서 확인한다.
+수치는 **작성자가 보고한 값**이다. 우리가 잰 값이 아니다. 각 항목의 "우리 검증"은 하드웨어 입고 뒤 [측정 먼저](../archive/optimization-plan.md#1-측정-먼저-하드웨어-입고-직후) 단계에서 확인한다.
 그림으로만 올라온 벤치 수치는 옮기지 않았다.
 
 ## 요약: 적용 순위
@@ -60,13 +60,13 @@ Responses API의 `previous_response_id`로 이전 응답을 서버에서 이어�
 - 비교: 같은 패널에서 sudoingX의 2.8bpw는 KLD 0.0175로 더 가까웠다. bertholomus의 2.52bpw는 다른 테스트 세트에서 top-1 79.4%였다.
 - 측정 방법: KLD는 sudoingX의 `p4_kld.py`로 쟀다. 원본 체크포인트와 양자화 모델에 같은 토큰을 teacher forcing으로 넣는 방식이다.
 
-**우리에게 의미.** 콜드 전문가만 2.25비트로 내리는 안([2.9](optimization-plan.md))은 **어떤 전문가를 몇 비트로 둘지 도메인 빈도로 정한다**는 점에서 이 사례와 같다.
+**우리에게 의미.** 콜드 전문가만 2.25비트로 내리는 안([2.9](../archive/optimization-plan.md))은 **어떤 전문가를 몇 비트로 둘지 도메인 빈도로 정한다**는 점에서 이 사례와 같다.
 사례가 보여주는 것은 일부 전문가만 바꿔도 전체 KLD가 작게 유지된다는 점이다.
 
 **tuff 적용.**
 1. 전문가별 비트 표(층, 전문가 → FP4 / 2.25비트)를 가중치 변환 단계에서 만든다. 섞은 프로필 빈도 하위부터 내린다.
 2. 품질 관문: 원본 FP4 대비 KLD와 top-1을 영어·한국어·코드·도구 호출 패널로 잰다. **KLD 0.03 이하, top-1 95% 이상**이 아니면 해당 비율을 쓰지 않는다.
-3. 캐시 인지 라우팅([2.10](optimization-plan.md))도 같은 관문을 통과해야 켠다.
+3. 캐시 인지 라우팅([2.10](../archive/optimization-plan.md))도 같은 관문을 통과해야 켠다.
 
 **주의.** 같은 V4.1의 Basalt UD-IQ2_XXS로는 결과물이 망가진 사례가 있다([글](https://arca.live/b/aihomelab/189857445)). 전체를 2비트로 내리면 안 된다.
 
@@ -91,7 +91,7 @@ Responses API의 `previous_response_id`로 이전 응답을 서버에서 이어�
 이 엔진은 기본값이 손실 있는 느슨한 수락(`--relax 0.30`)이라 그 값이 더 높다. 우리는 엄격 수치만 비교에 쓴다.
 
 **tuff 적용.**
-- [7절](optimization-plan.md#7-mtp) 계획을 그대로 간다. V4.1용 드래프터는 없으므로 HC를 반영해 직접 학습한다.
+- [7절](../archive/optimization-plan.md#7-mtp) 계획을 그대로 간다. V4.1용 드래프터는 없으므로 HC를 반영해 직접 학습한다.
 - **한국어 데이터를 처음부터 섞는다.** 영어 드래프터로는 한국어 수락률이 떨어진다는 것이 위 이식 사례의 교훈이다.
 - VoltaXceed가 공개되면 V100(sm_70) 커널을 참고한다.
 
@@ -114,7 +114,7 @@ Responses API의 `previous_response_id`로 이전 응답을 서버에서 이어�
 - [B70 vs MI50](https://arca.live/b/aihomelab/188475990): gfx906 포크(`janus-reith/strata-gfx906`)로 Qwen3.8-Flash-Next Q4_K_XL을 돌렸다. 조건은 EPYC 7F72와 DDR4-3200 8채널, 컨텍스트 131K, INT8 KV, MTP 3이었다. 최근 몇 달 사이 ROCm 개선으로 성능이 많이 올랐다는 언급이 있다.
 
 **tuff 적용.**
-- HIP 백엔드([11절](optimization-plan.md#11-엔진tuff에-필요한-것) 2번)를 만들 때 이 포크의 gfx906 전문가 GEMV를 **기준선**으로 삼는다. 같은 카드, 같은 전문가 크기에서 tuff 커널이 이보다 느리면 커널부터 고친다.
+- HIP 백엔드([11절](../archive/optimization-plan.md#11-엔진tuff에-필요한-것) 2번)를 만들 때 이 포크의 gfx906 전문가 GEMV를 **기준선**으로 삼는다. 같은 카드, 같은 전문가 크기에서 tuff 커널이 이보다 느리면 커널부터 고친다.
 - ROCm 버전을 고정하기 전에 최신판과 마지막 gfx906 공식 지원판을 둘 다 잰다.
 
 ## 7. 원격 램·RDMA 구조 사례
@@ -127,7 +127,7 @@ Responses API의 `previous_response_id`로 이전 응답을 서버에서 이어�
 
 **우리 설계에 주는 확인.**
 - 원격 노드는 **작은 행 단위 조회(Engram 행, KV 블록)** 에 적합하다. 우리 노드 간 트래픽도 층당 활성값·부분합·라우팅 id뿐이라 이 범주다. 링크 사용률 4.6%로 계산된 것과 맞는다.
-- 전문가 가중치 자체를 노드 사이로 옮기는 설계는 피한다. 핫 전문가 승격도 노드 안에서만 한다([hot-expert-adapt](hot-expert-adapt.md) 4번).
+- 전문가 가중치 자체를 노드 사이로 옮기는 설계는 피한다. 핫 전문가 승격도 노드 안에서만 한다([hot-expert-adapt](expert-cache.md) 4번).
 - 지연이 핵심이라 GDR([cx3-gdr-port](cx3-gdr-port.md))과 도어벨 동기화가 그대로 1순위다.
 
 ## 8. 지켜볼 것
@@ -136,7 +136,7 @@ Responses API의 `previous_response_id`로 이전 응답을 서버에서 이어�
   - 현황: 튜닝은 Ampere(sm_80/86)만 됐다. MI50(HIP)·CPU 커널은 직접 이식해야 한다.
   - 기존 트렐리스의 문제: Intel B70에서 EXL3 디코딩이 ALU 병목으로 4비트 경로의 절반(116 vs 236 t/s)이었다.
   - 우리 판단: 콜드 2.25비트 전문가를 CPU에서 풀 때 ALU가 병목이 될 수 있다. 2.9 구현 때 FITQ와 단순 2비트 블록 형식을 같이 재 본다.
-- **VoltaXceed** ([깃허브](https://github.com/wjsghk7664/VoltaXceed), 2026-12-05 공개): V100 전용 Qwen MoE 엔진. **전문가 캐싱·CPU 오프로딩 방식을 tuff에 채택했다** → [hot-expert-adapt](hot-expert-adapt.md).
+- **VoltaXceed** ([깃허브](https://github.com/wjsghk7664/VoltaXceed), 2026-12-05 공개): V100 전용 Qwen MoE 엔진. **전문가 캐싱·CPU 오프로딩 방식을 tuff에 채택했다** → [hot-expert-adapt](expert-cache.md).
   그 밖에 참고: CUDA 12.8/12.9 + R590 미만 드라이버(CUDA 13부터 sm_70 제외), `--lang-guard`(한국어·영어 프롬프트에서 다른 문자 토큰 차단), 커널 등록부의 Exact/Lossy 등급(엄격 모드는 종단 KL 0.001 이하 인증 커널만), V100 prefill FP16 hi+lo 정확 GEMM.
 - **Step 5 사용 후기** ([글](https://arca.live/b/aihomelab/190793668)): 가끔 무한루프에 빠지고 태스크 완수가 느리다는 평이다. [step5.md](step5.md)의 "추후 구동 예정" 판단을 유지한다.
 

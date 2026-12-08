@@ -4,7 +4,7 @@
 - 팔로워 X99-T8D: E5-2686 v4 ×2(소켓당 18코어, AVX2), DDR3 16GB × 8 = 128GB, 소켓당 4채널(총 8채널), **2133 오버클럭(동작 확인)**. 소켓 사이는 QPI.
 - **두 노드 모두 NVMe 없음, SATA SSD만.**
 
-계산: [`scripts/redteam/net_cmp.py`](../scripts/redteam/net_cmp.py). 최상 시나리오 모델(dense·동기화 5.5ms 기준), 콜드 전문가는 행 분할. 모든 수치는 가정값 기반 모델이고 실측이 아니다.
+계산: [`scripts/redteam/net_cmp.py`](../../scripts/redteam/net_cmp.py). 최상 시나리오 모델(dense·동기화 5.5ms 기준), 콜드 전문가는 행 분할. 모든 수치는 가정값 기반 모델이고 실측이 아니다.
 
 ## 1. DDR3-2133
 

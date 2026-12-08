@@ -2,7 +2,7 @@
 
 > 작성일: 2026-12-03. [optimization.md](optimization.md)(방법), [redteam.md](redteam.md)(위험과 시뮬레이션), p150a 재평가를 한 곳에 모아
 > **병목 순서대로** 다시 정리했다. 기준 구성은 리더 HR630X + 팔로워 X99-T8D, **2070S를 MI50으로 교체**(MI50 4장, VRAM 128GB).
-> 숫자는 모두 모델값이며 하드웨어 실측은 아직 없다. 계산: [`scripts/redteam/`](../scripts/redteam).
+> 숫자는 모두 모델값이며 하드웨어 실측은 아직 없다. 계산: [`scripts/redteam/`](../../scripts/redteam).
 
 ## 0. 토큰 시간은 어디에 쓰이나
 
@@ -44,7 +44,7 @@
 | 2.7 | **CPU 형식은 원본 FP4**(무손실, 표 조회) 기본, EXL3는 처리량 측정 후 | | E5에서 트렐리스 디코딩은 연산 병목 위험 |
 | 2.8 | **HR630X CPU1에 DDR4 채우기 → 네 번째 콜드 풀** (CPU1 코어가 계산, 결과만 UPI로 CPU2 슬롯에) | 최상 기준 +9~12%, DMTP와 +14~23% | 무손실·하드웨어만. 용량 +64~96GB로 부족분·KV 여유도 해결 |
 | 2.9 | **콜드(램) 전문가만 2.25~3비트** (그룹 양자화 + 표 조회) | 최상 +14~19%, DMTP와 +19~36% (2.25비트) | 램 전문가 63%지만 사용은 미스율(7~18%)만큼이라 손실은 사용량 가중. CPU 디코딩 처리량 실측 후 |
-| 2.10 | **캐시 인지 라우팅(옵트인)**: 선택 전용 bias에 상주 전문가 +δ | 미스 −50%면 최상 +17~22% | Strata는 반복 루프로 기본값을 끔. KLD 관문·반복 감지·순위 차이가 작을 때만. [hot-expert-adapt.md](hot-expert-adapt.md) |
+| 2.10 | **캐시 인지 라우팅(옵트인)**: 선택 전용 bias에 상주 전문가 +δ | 미스 −50%면 최상 +17~22% | Strata는 반복 루프로 기본값을 끔. KLD 관문·반복 감지·순위 차이가 작을 때만. [hot-expert-adapt.md](../details/expert-cache.md) |
 
 T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~19%, 안 하면 1DPC 1866 안정성만으로 +6~14%.
 
@@ -61,7 +61,7 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 | 3.7 | **배리어 3 → 2** | −1.0ms(원안 추정) | 데이터 의존성 2개는 남는다 |
 | 3.8 | **같은 소켓 MI50끼리 P2P 사전합** (리더 #1·#2) | +1~3% | ROCm 피어 접근(대형 BAR + 같은 루트 컴플렉스). 팔로워 #3(소켓2)·#4(소켓1)는 QPI를 넘어 불가. 노드 간은 3.10 |
 | 3.9 | **지터 제거**: GPU 클럭 고정(`nvidia-smi -pm 1 -lgc`, `rocm-smi --setperfdeterminism`), `transparent_hugepage=never`, IRQ 친화도, `iommu=pt`(장치 요구 확인) | 꼬리 감소 | |
-| 3.10 | **544+FLR(CX3 Pro)로 GPU RDMA**: mlx4_ib에 `reg_user_mr_dmabuf`(`ib_umem_dmabuf_get_pinned`) + rdma-core mlx4 훅을 직접 패치 | 0~2% | **진행.** 받는 쪽 VRAM만 GDR, 보내는 쪽은 3.1 슬롯. 계획: [cx3-gdr-port.md](cx3-gdr-port.md) |
+| 3.10 | **544+FLR(CX3 Pro)로 GPU RDMA**: mlx4_ib에 `reg_user_mr_dmabuf`(`ib_umem_dmabuf_get_pinned`) + rdma-core mlx4 훅을 직접 패치 | 0~2% | **진행.** 받는 쪽 VRAM만 GDR, 보내는 쪽은 3.1 슬롯. 계획: [cx3-gdr-port.md](../details/cx3-gdr-port.md) |
 | 3.11 | **V100 ↔ MI50 직접 P2P** | 0~1% | **안 함.** 표준 경로 없음, 3.1 슬롯으로 대신함. 아래 3a |
 | 3.12 | **라우터를 모든 GPU에 복제**(층당 2MB, 전체 80MB) → 층당 왕복 3 → 2 | 라우팅 왕복 제거 | CPU 풀에는 같은 소켓 GPU가 id만 한 방향으로 씀 |
 | 3.13 | **attention 배리어는 리더 노드 안에서만**, 노드 간은 층당 MoE 합산 1회. 팔로워는 GPU·CPU 부분합을 먼저 합쳐 한 메시지로 | 노드 간 왕복 최소화 | |
@@ -74,7 +74,7 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 
 - **NIC:** HP 544+FLR-QSFP = ConnectX-3 Pro, `mlx4`. MLNX_OFED는 4.9 LTS가 마지막(5.1부터 CX3 제외), 커널 5.6 이상에서 DKMS 빌드 실패 보고.
   최신 커널 inbox mlx4·rdma-core는 계속 동작한다. 펌웨어 버전은 드라이버 기능과 무관.
-- **경로 A (채택, 최신 커널, 상세: [cx3-gdr-port.md](cx3-gdr-port.md)):** GPU가 VRAM을 dma-buf로 내보내고(ROCm `hsa_amd_portable_export_dmabuf`, NVIDIA 오픈 모듈) NIC가 `ibv_reg_dmabuf_mr`로 등록.
+- **경로 A (채택, 최신 커널, 상세: [cx3-gdr-port.md](../details/cx3-gdr-port.md)):** GPU가 VRAM을 dma-buf로 내보내고(ROCm `hsa_amd_portable_export_dmabuf`, NVIDIA 오픈 모듈) NIC가 `ibv_reg_dmabuf_mr`로 등록.
   mlx4에는 이 등록이 없으므로 직접 추가: 커널 mlx4_ib 80~120줄(`ib_umem_dmabuf_get_pinned` + 기존 MTT 쓰기 재사용) + rdma-core mlx4 프로바이더 20줄.
   확인: 잘못된 fd로 `ibv_reg_dmabuf_mr` → `EBADF`면 경로가 살아 있음(UCX 방식).
 - **경로 B (비권장):** MLNX_OFED 4.9 + 커널 ≤5.4 + 구 ROCm amdp2p / `nvidia-peermem`. 두 노드가 20.04 시절 스택에 묶여 tt-metal·tuff 빌드와 충돌.
@@ -98,7 +98,7 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 | 4.1 | **노드 안 GPU들에 대역폭 비율로 행 샤딩** | 가장 느린 카드(4060 Ti 109µs)의 꼬리 제거 | 통째 배치는 층마다 가장 느린 카드가 시간을 정함 |
 | 4.2 | **4060 Ti는 캐시에 둔다** (샤딩으로 대역폭 비율만큼만) | 빼면 VRAM 손실로 −2~3 t/s | "배리어 제외"는 철회 |
 | 4.3 | **기본 집합은 섞은 프로필로 고정 + 도메인 프로필** | 다른 도메인 프로필만 쓰면 균등보다 나쁨(39~59%) | |
-| 4.4 | **적응형 캐시 (VoltaXceed 방식)**: ARC식 두 시간축 인기도(허브가 갱신), 임계 경로 기준 바이트당 가치 시장(정적 + 이동 20~30% + 선반입 링), 3등급 링크 스케줄러(보충은 rent×1.25, 창당 최대 8개, CPU 풀이 놀 때만), 창 임대·에포크, 도메인 프로필 저장·로드 | 같은 도메인 수렴 시 미스 약 30% 감소(+5~10%), 작업 전환 시 39~59% 추락 방지 | 설계와 Strata·VX·Basalt 비교: [hot-expert-adapt.md](hot-expert-adapt.md). 순수 LRU 금지 |
+| 4.4 | **적응형 캐시 (VoltaXceed 방식)**: ARC식 두 시간축 인기도(허브가 갱신), 임계 경로 기준 바이트당 가치 시장(정적 + 이동 20~30% + 선반입 링), 3등급 링크 스케줄러(보충은 rent×1.25, 창당 최대 8개, CPU 풀이 놀 때만), 창 임대·에포크, 도메인 프로필 저장·로드 | 같은 도메인 수렴 시 미스 약 30% 감소(+5~10%), 작업 전환 시 39~59% 추락 방지 | 설계와 Strata·VX·Basalt 비교: [hot-expert-adapt.md](../details/expert-cache.md). 순수 LRU 금지 |
 | 4.5 | **복사는 분리된 DMA 큐로, 4KB 청킹** | 18.8MB = x8에서 2.9ms 버스트 분산 | 램 사본 유지 여부(무중복이면 되쓰기 2배) 결정 |
 | 4.6 | **dequant는 GEMV 안에서 fuse** | 안 하면 decode 2~4배 느림 | `rocprof`/`nsys`로 메모리 트래픽 확인 |
 | 4.7 | **카드별 커널**: V100 half2 언팩 + `__hfma2`, MI50 `dwordx4` + `v_dot4/8`, p150a BFP4 직접 | 실효 60% 이상 | |
@@ -127,8 +127,8 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 
 - **계획은 MTP 없는 값으로** 세운다. 수락률 표본이 작고(영어 초안3 n=11) greedy만 쟀다.
 - **초안 수를 적중률에 연동**: m=3이면 층당 고유 전문가 12.8개라 적중 90%에서 층 미스 확률 74%. 산문 1~2개, 코드 3~4개에서 시작해 콜드 미스율을 보고 줄인다.
-- **DMTP**(DSpark 첫 토큰 + DFlash2급 블록 초안)를 적용한다. V4.1용 초안은 직접 학습(HC 반영 필요). 시나리오별 값은 [README](../README.md#최종-예상-tps-mtp-적용).
-- 드래프터 학습 데이터에 한국어를 처음부터 섞는다. 영어 드래프터를 한국어에 쓰면 수락률이 떨어진다([사례](community-cases.md#4-dmtp)).
+- **DMTP**(DSpark 첫 토큰 + DFlash2급 블록 초안)를 적용한다. V4.1용 초안은 직접 학습(HC 반영 필요). 시나리오별 값은 [README](../../README.md#최종-예상-tps-mtp-적용).
+- 드래프터 학습 데이터에 한국어를 처음부터 섞는다. 영어 드래프터를 한국어에 쓰면 수락률이 떨어진다([사례](../details/community-cases.md#4-dmtp)).
 - 초안 토큰의 Engram 행은 초안이 나온 뒤에야 알 수 있으니 별도 프리페치를 건다.
 
 ## 8. Engram (NVMe)
@@ -147,7 +147,7 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 | 선택 | 4060 Ti → MI50 | TPS +1% 남짓, 팔로워 ROCm 단일화 | 프리필 FP8 텐서코어 손실과 맞바꿈 |
 | 안 함 | NIC 추가, 3-NIC 링 | ±0% 이하 | 링크 4.6% 사용, 링은 단계가 더 많음 |
 | 안 함 | Resizable BAR 바이오스 모드 | 0% | 대형 BAR 고정 카드 + Above 4G로 충분 (3a) |
-| 안 함 | V100 HBM2 클럭 언락 | 전체 +1~2% | 공랭 SXM2 과열·ECC 에러 위험. 결정으로 제외 ([사례](community-cases.md#5-v100-hbm2-메모리-클럭-언락-하지-않음)) |
+| 안 함 | V100 HBM2 클럭 언락 | 전체 +1~2% | 공랭 SXM2 과열·ECC 에러 위험. 결정으로 제외 ([사례](../details/community-cases.md#5-v100-hbm2-메모리-클럭-언락-하지-않음)) |
 | 안 함 | p150a 코어 언락 | decode 0, 위험 | 위 6 |
 
 ## 10. 누적 효과 (MTP 없음, 영어 / 한국어 / 코드, t/s)
@@ -173,7 +173,7 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 3. 멀티노드: ibverbs RDMA write, 노드 간 부분합
 4. 도어벨 동기화: CUDA·ROCm 영속 커널, p150a L1 슬롯
 5. NUMA: 소켓별 풀·`mbind`·1GB 페이지, 행 분할 콜드 커널
-6. 전문가 캐시·CPU 레인 (VoltaXceed 방식): WaterFill 분할 표, 바이트당 가치 시장, 3등급 링크 스케줄러, 64뉴런 청크 exactly-once + GPU 폴백, 창 임대·에포크 ([설계](hot-expert-adapt.md))
-7. NVMe 영구 prefix 캐시(블록 해시 체인, 압축 KV + 인덱서 키) ([사례](community-cases.md#1-nvme-영구-prefix-캐시))
-8. 서버: `/v1/responses` + `previous_response_id`, prefix 해시 재사용 ([사례](community-cases.md#2-api-대화-이어가기-responses-방식))
-9. 품질 관문: 원본 FP4 대비 KLD·top-1 패널(영어·한국어·코드·도구 호출). 혼합 비트·캐시 인지 라우팅은 통과해야 켠다 ([사례](community-cases.md#3-전문가별-혼합-비트와-품질-관문))
+6. 전문가 캐시·CPU 레인 (VoltaXceed 방식): WaterFill 분할 표, 바이트당 가치 시장, 3등급 링크 스케줄러, 64뉴런 청크 exactly-once + GPU 폴백, 창 임대·에포크 ([설계](../details/expert-cache.md))
+7. NVMe 영구 prefix 캐시(블록 해시 체인, 압축 KV + 인덱서 키) ([사례](../details/community-cases.md#1-nvme-영구-prefix-캐시))
+8. 서버: `/v1/responses` + `previous_response_id`, prefix 해시 재사용 ([사례](../details/community-cases.md#2-api-대화-이어가기-responses-방식))
+9. 품질 관문: 원본 FP4 대비 KLD·top-1 패널(영어·한국어·코드·도구 호출). 혼합 비트·캐시 인지 라우팅은 통과해야 켠다 ([사례](../details/community-cases.md#3-전문가별-혼합-비트와-품질-관문))

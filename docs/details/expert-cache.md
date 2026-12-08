@@ -1,11 +1,13 @@
 # 전문가 캐싱과 CPU 오프로딩: VoltaXceed 방식
 
+> 최신 구성 요약은 [03 엔진](../03-engine.md#4-전문가-캐시와-cpu-레인). 이 문서는 캐시·CPU 레인의 상세 설계다.
+
 작업(영어 대화, 한국어, 코드, 에이전트)마다 자주 쓰이는 전문가가 바뀐다. 고정 배치로는 이를 따라가지 못한다.
 다른 도메인의 프로필로 배치하면 VRAM 46%에서 적중률이 39~59%로 떨어져 균등 배치보다도 나빴다(tuff `results/ds_trace.md`).
 
 **결정 (2026-12-08): tuff는 [VoltaXceed](https://github.com/wjsghk7664/VoltaXceed)(이하 VX)의 전문가 캐싱·CPU 오프로딩 방식을 따른다.**
 이 문서는 1) Strata·VX·Basalt가 어떻게 다른지, 2) VX 방식을 우리 구성(V4.1, 이종 GPU 7장, 소켓 3~4개 램 풀, 2노드)에 맞게 옮긴 설계를 적는다.
-속도 비교(우리 구성에서 분할 방식 차이는 ±1~3%)와 엔진 전체 구조는 [engine-architecture](engine-architecture.md).
+속도 비교(우리 구성에서 분할 방식 차이는 ±1~3%)와 엔진 전체 구조는 [engine-architecture](../archive/engine-architecture.md).
 VX 상수는 2026-12-08 기준 `main`의 소스(`src/offload/sched.*`, `market_dyn.*`, `cpu_lane.h`, `tier/ram_market.h`, `p1_window_lease.h`, `moe_stage_gpu.cuh`)에서 읽었다.
 
 ## 1. 엔진별 비교
@@ -39,7 +41,7 @@ VX 상수는 2026-12-08 기준 `main`의 소스(`src/offload/sched.*`, `market_d
 | 전문가 크기·청크 | Qwen 512E, FFN 640 | V4.1 384E, FFN 2304, hidden 5120. 64뉴런 청크 = 약 0.52MB, 전문가당 36청크. 청크 하나를 x8 Gen3로 GPU가 가져가면 약 82µs |
 | GPU | V100만, 대칭 | p150a·V100·MI50×4·4060Ti 이종. 핫 전문가는 행 샤딩 → 슬롯 "클래스"를 장치 조합별로 |
 | 노드 | 1노드 | 2노드. 각 노드 GPU는 자기 노드 램에 있는 행만 승격. 적중은 두 노드가 모두 자기 몫을 가질 때라 **시장 결정은 전역 하나**, 복사는 노드별 |
-| SSD 계층 | 전문가 3계층 | 전문가는 램에 전부 들어감(SATA SSD는 Engram·prefix 캐시·시작 로드 전용). **램 시장 없음**, VRAM 시장만 |
+| SSD 계층 | 전문가 3계층 | 전문가는 램에 전부 들어감(SSD는 Engram·prefix 캐시·시작 로드 전용. Engram은 리더 NVMe, 미래 DCPMM). **램 시장 없음**, VRAM 시장만 |
 | HC 예측기 | Qwen4exp 하이퍼커넥션 | V4.1도 `hc_mult 4` 하이퍼커넥션 → VX의 평균 게이트 HC 예측기를 거의 그대로 쓸 수 있다 |
 
 ## 3. 우리 설계
@@ -89,7 +91,7 @@ for m in 0..32:                    # 층 미스 수
 ### 3.4 CPU 레인 (청크 exactly-once + GPU 폴백)
 
 - 소켓(NUMA)별 작업 큐. 작업자는 그 소켓 코어에 고정, 인터럽트가 몰린 코어는 뺀다.
-- **청크 = 행 조각.** 콜드 전문가는 행 단위로 소켓 풀에 나뉘어 있으므로([optimization-plan 2.1](optimization-plan.md)) 각 소켓은 자기 행 조각만 발행한다. VX의 NUMA 간 훔치기는 쓰지 않는다(가중치는 QPI·UPI를 건너지 않음).
+- **청크 = 행 조각.** 콜드 전문가는 행 단위로 소켓 풀에 나뉘어 있으므로([optimization-plan 2.1](../archive/optimization-plan.md)) 각 소켓은 자기 행 조각만 발행한다. VX의 NUMA 간 훔치기는 쓰지 않는다(가중치는 QPI·UPI를 건너지 않음).
 - 전문가를 64뉴런 청크 36개로 쪼개 발행. 작업자는 청크마다 `take` 워드를 확인한 뒤 잡고, 잡은 청크는 반드시 끝낸다.
 - **마감 = 예측 CPU 시간 × 2.0 + 50µs (상한 4ms).** 마감 때 아직 안 잡힌 청크는 GPU가 가져간다. 그 청크 가중치는 해당 소켓 램에서 PCIe로 읽는다(약 82µs/청크).
 - 결과 합산: 전문가 전체가 CPU면 CPU 합, 일부면 CPU 부분합 + GPU 청크. 결정은 되돌리지 않는다.
@@ -110,9 +112,9 @@ for m in 0..32:                    # 층 미스 수
 
 ### 3.7 콜드 전문가 램 배치
 
-리더 CPU2 DDR4 풀은 소켓 하나 실효 약 67.5GB/s이고, 팔로워 DDR3 소켓은 각각 약 39GB/s(1866 기준)다. 2133 오버클럭이면 약 44.6GB/s다([storage-network](storage-network.md)). 아래 표는 1866 기준이다. 전문가 하나를 통째로 읽으면 DDR4는 약 0.28ms, DDR3 소켓은 약 0.48ms라 소켓 단위로는 1.7배 느리다. 다만 팔로워는 소켓이 둘이라 노드 합계(78GB/s)는 리더 소켓보다 크다.
+리더 CPU2 DDR4 풀은 소켓 하나 실효 약 67.5GB/s이고, 팔로워 DDR3 소켓은 각각 약 39GB/s(1866 기준)다. 2133 오버클럭이면 약 44.6GB/s다([01 하드웨어](../01-hardware.md#3-메모리)). 아래 표는 1866 기준이다. 전문가 하나를 통째로 읽으면 DDR4는 약 0.28ms, DDR3 소켓은 약 0.48ms라 소켓 단위로는 1.7배 느리다. 다만 팔로워는 소켓이 둘이라 노드 합계(78GB/s)는 리더 소켓보다 크다.
 
-[`place_cmp.py`](../scripts/redteam/place_cmp.py), 최상 시나리오, MTP 없음, 영어 / 한국어 / 코드 t/s, 미스가 있는 층의 CPU 시간(영어):
+[`place_cmp.py`](../../scripts/redteam/place_cmp.py), 최상 시나리오, MTP 없음, 영어 / 한국어 / 코드 t/s, 미스가 있는 층의 CPU 시간(영어):
 
 | 배치 | t/s | CPU p50 | CPU p99 |
 |---|---|---:|---:|
