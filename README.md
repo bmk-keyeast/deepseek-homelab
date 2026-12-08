@@ -11,8 +11,8 @@
 | [docs/optimization.md](docs/optimization.md) | 장치별 가중치 형식, 전문가 캐시 정책, 동기화, MTP, Engram, 1GB 페이지, 카드별 커널 요령 |
 | [docs/measurements.md](docs/measurements.md) | GitHub Actions에서 실제 가중치로 잰 값과 속도 모델 |
 | [docs/step5.md](docs/step5.md) | **추후 구동 예정 모델** StepFun Step 5: 구조, 크기, 홈랩 적재 조건, 예상 속도 |
-| [docs/hot-expert-adapt.md](docs/hot-expert-adapt.md) | 작업별로 바뀌는 핫 전문가 동적 보정: Strata·Basalt 방식 비교와 우리 설계 |
-| [docs/community-cases.md](docs/community-cases.md) | 커뮤니티 검증 사례(NVMe prefix 캐시, 혼합 비트 KLD, DMTP, V100 HBM 언락, MI50 Strata)와 tuff 적용안 |
+| [docs/hot-expert-adapt.md](docs/hot-expert-adapt.md) | **전문가 캐싱·CPU 오프로딩 설계 (VoltaXceed 방식)**: Strata·VoltaXceed·Basalt 비교, 바이트당 가치 시장, 3등급 링크 스케줄러, 청크 CPU 레인 + GPU 폴백 |
+| [docs/community-cases.md](docs/community-cases.md) | 커뮤니티 검증 사례(NVMe prefix 캐시, 혼합 비트 KLD, DMTP, MI50 Strata, VoltaXceed)와 tuff 적용안. V100 언락은 하지 않음 |
 | [docs/cx3-gdr-port.md](docs/cx3-gdr-port.md) | CX3 Pro(544+FLR)로 최신 커널 GPU RDMA: mlx4 dma-buf 패치, ROCm 내보내기, 검증 순서 |
 | [docs/redteam.md](docs/redteam.md) | 예상 TPS보다 낮아질 수 있는 이유(레드팀), 변경안·T8/T8D·DGX Spark 비교. 그림: [docs/redteam.html](docs/redteam.html) |
 
@@ -90,8 +90,9 @@
 - **큰 폭 상승 후보 (최상 기준 MTP 없음 67 → 87 t/s, DMTP 영어 89 → 130):** HR630X CPU1에 램을 채워 네 번째 콜드 풀, 콜드 전문가만 2.25비트,
   캐시 인지 라우팅(옵트인). 동기화를 2~3ms까지 줄이면(라우터 복제, 밀어 넣기만, 동적 배리어) MTP 없이 약 111~125 t/s(영어). [optimization-plan](docs/optimization-plan.md) 2.8~2.10, 3.12~3.16.
 - **커뮤니티 검증 사례를 엔진에 반영한다:** NVMe 영구 prefix 캐시(150K 복원 2.6초 vs prefill 58.6초 사례), Responses 방식 대화 이어가기,
-  전문가별 혼합 비트 + KLD 관문, 한국어를 섞은 DMTP 드래프터, V100 HBM 언락(냉각 확인 뒤, ECC 유지). [docs/community-cases.md](docs/community-cases.md).
-- **작업별 핫 전문가는 동적으로 보정한다** (감쇠 카운터, 작은 라운드, 도메인 프로필 저장). [docs/hot-expert-adapt.md](docs/hot-expert-adapt.md).
+  전문가별 혼합 비트 + KLD 관문, 한국어를 섞은 DMTP 드래프터. V100 HBM 클럭 언락은 하지 않는다. [docs/community-cases.md](docs/community-cases.md).
+- **전문가 캐싱·CPU 오프로딩은 VoltaXceed 방식으로 한다:** 창마다 층별로 CPU/GPU 분할을 비용으로 풀고(WaterFill), 임계 경로 시간 기준 바이트당 가치로 VRAM을 배분하며,
+  CPU는 64뉴런 청크로 나눠 마감을 넘긴 청크는 GPU가 가져간다. 창 임대로 교체 안전을 보장한다. [docs/hot-expert-adapt.md](docs/hot-expert-adapt.md).
 - **1순위 병목은 콜드 전문가 미스다.** 미스 하나를 소켓 하나가 0.42~0.48ms 동안 혼자 읽는다(메모리 대역폭 병목). 2순위는 층당 동기화.
   할 일의 순서: [docs/optimization-plan.md](docs/optimization-plan.md).
 - **p150a는 decode 대역폭보다 프리필·제어 경로(라우터·인덱서 SRAM 상주, L1 도어벨)·가장 큰 핫 캐시로 쓴다.**
