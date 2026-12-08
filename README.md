@@ -43,7 +43,7 @@
 | DSpark MTP 헤드 (3층) | 원본 | 원본 | 5.6GB | p150a |
 | DMTP 블록 초안 (DFlash2급, 5층 내외) | 직접 학습 | BF16/FP8 | 약 1.5GB (추정) | p150a |
 | KV·작업공간·런타임 | | | 약 7GB | 장치마다 약 1GB (4060 Ti는 프리필용 2GB) |
-| Engram (1·14층 n-gram) | FP8 | 그대로 | 196GB | 리더 SATA SSD 2장 이상에 나눠 저장 (`io_uring` + `O_DIRECT`) + 램 행 캐시 |
+| Engram (1·14층 n-gram) | FP8 | 그대로 | 196GB | 리더 NVMe 1장(DRAM 있는 TLC 또는 옵테인 SSD, CPU1 x8). 미래: CPU1 DCPMM App Direct |
 | 체크포인트 전체 | | | 약 510GB | |
 
 ### VRAM 128GB 배치

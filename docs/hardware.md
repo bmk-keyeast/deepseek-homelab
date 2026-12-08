@@ -29,7 +29,7 @@ HR630X CPU2 (리더, DDR4 64GB 4채널)              X99-T8 (팔로워, DDR3 128
  ├ 슬롯1 x16    p150a 32GB                        ├ 슬롯1 x8+x8  4060 Ti 16GB + 2070S 8GB
  ├ 슬롯2 x8+x8  V100 16GB + MI50 #1 16GB           ├ 슬롯2 x16    MI50 #3 16GB
  └ 슬롯3 x8+x8  MI50 #2 16GB + CX3 (x8)  ═══ FDR 56Gb/s ═══  └ x4  CX3
-HR630X CPU1: 부팅용 8GB. 저장장치는 두 노드 모두 SATA SSD만 (NVMe 없음, storage-network.md)
+HR630X CPU1: 부팅용 8GB, x8 슬롯에 NVMe 256GB+ (Engram 전용, DRAM 있는 제품). 미래: CPU1 DCPMM App Direct. 팔로워는 SATA (storage-network.md)
 ```
 
 | 노드 | VRAM | 램 | GPU 실효 대역폭 합 (명목 × 0.6) |
