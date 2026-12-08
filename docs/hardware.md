@@ -5,13 +5,15 @@
 | 장비 | 상태 | 핵심 사양 |
 |---|---|---|
 | Lenovo HR630X (리더) | 구매 예정 (본체+CPU 13만 원, 예산 외) | 2소켓 Xeon Platinum 8259CL. **CPU2만 일한다**: PCIe x16 × 3 (x8x8 분할 가능), DDR4-2133 16GB × 4 (4채널, 64GB). CPU1은 부팅용 8GB, PCIe x16 + x8 |
-| Huananzhi X99-T8 (팔로워) | 보드 보유, **CPU 미정** (DDR3 지원 E5 v3, 또는 v4 중 2686 v4·2696 v4만) | DDR3 ECC REG 8슬롯 쿼드채널 (공식 1866/1600/1333, 채널당 2장 1600 실사례), PCIe x16 × 2 (x8x8 분할) + x4 |
+| Huananzhi X99-T8D (팔로워) | 보드 보유, **CPU E5-2686 v4 × 2** (2026-12-08 확정) | 듀얼 소켓, DDR3 ECC REG 16GB × 8 = 128GB, 소켓당 4채널(총 8채널), **DDR3-2133 오버클럭 동작 확인**, 소켓 간 QPI. PCIe x16 × 2 (x8x8 분할) + x4 (CPU 직결인지 PCH 경유인지 확인 필요) |
 | Tenstorrent Blackhole p150a | 보유 | 32GB GDDR6, 512GB/s, Tensix 120코어, 온칩 SRAM 180MB (코어당 1.5MB), BFP8 664 TFLOPS, QSFP-DD 800G × 4 |
 | NVIDIA V100 16GB (SXM2 + 어댑터) | 보유 | sm_70, HBM2 900GB/s, FP16 텐서코어 (BF16·cp.async 없음) |
 | RTX 4060 Ti 16GB | 보유 | sm_89, 288GB/s, L2 32MB, FP8 텐서코어 |
 | RTX 2070 Super 8GB | 보유 | sm_75, 448GB/s |
 | AMD MI50 16GB | 구매 예정 (700위안) | gfx906, HBM2 1024GB/s, v_dot4/v_dot8, 300W 패시브 |
 | Mellanox ConnectX-3 FDR | 보유 | 56Gb/s (실효 약 6.5GB/s), x8 필요 |
+
+> **2026-12-08 변경:** 두 노드 모두 NVMe가 없고 SATA SSD만 쓴다. 팔로워는 E5-2686 v4 ×2 + DDR3-2133. 영향과 대책은 [storage-network.md](storage-network.md).
 
 **사지 않는 것:** K200(같은 돈이면 MI50이 같거나 빠르고 위험이 없음), P100(MI50보다 대역폭 낮고 비쌈), 3번째 노드
 (노드가 늘면 층당 동기화가 늘어남. 용량이 필요하면 DDR4 2장이 더 싸고 빠름).
@@ -27,7 +29,7 @@ HR630X CPU2 (리더, DDR4 64GB 4채널)              X99-T8 (팔로워, DDR3 128
  ├ 슬롯1 x16    p150a 32GB                        ├ 슬롯1 x8+x8  4060 Ti 16GB + 2070S 8GB
  ├ 슬롯2 x8+x8  V100 16GB + MI50 #1 16GB           ├ 슬롯2 x16    MI50 #3 16GB
  └ 슬롯3 x8+x8  MI50 #2 16GB + CX3 (x8)  ═══ FDR 56Gb/s ═══  └ x4  CX3
-HR630X CPU1: 부팅용 8GB, x8 슬롯에 NVMe (Engram 196GB + 원본 FP4 사본)
+HR630X CPU1: 부팅용 8GB. 저장장치는 두 노드 모두 SATA SSD만 (NVMe 없음, storage-network.md)
 ```
 
 | 노드 | VRAM | 램 | GPU 실효 대역폭 합 (명목 × 0.6) |

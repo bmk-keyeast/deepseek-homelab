@@ -14,6 +14,7 @@
 | [docs/step5.md](docs/step5.md) | **추후 구동 예정 모델** StepFun Step 5: 구조, 크기, 홈랩 적재 조건, 예상 속도 |
 | [docs/hot-expert-adapt.md](docs/hot-expert-adapt.md) | **전문가 캐싱·CPU 오프로딩 설계 (VoltaXceed 방식)**: Strata·VoltaXceed·Basalt 비교, 바이트당 가치 시장, 3등급 링크 스케줄러, 청크 CPU 레인 + GPU 폴백 |
 | [docs/community-cases.md](docs/community-cases.md) | 커뮤니티 검증 사례(NVMe prefix 캐시, 혼합 비트 KLD, DMTP, MI50 Strata, VoltaXceed)와 tuff 적용안. V100 언락은 하지 않음 |
+| [docs/storage-network.md](docs/storage-network.md) | 새 조건 점검: 팔로워 2686 v4·DDR3-2133, SATA 전용(Engram·prefix), CX3 지연·소켓 건너기, 팔로워 핫 캐싱 |
 | [docs/cx3-gdr-port.md](docs/cx3-gdr-port.md) | CX3 Pro(544+FLR)로 최신 커널 GPU RDMA: mlx4 dma-buf 패치, ROCm 내보내기, 검증 순서 |
 | [docs/redteam.md](docs/redteam.md) | 예상 TPS보다 낮아질 수 있는 이유(레드팀), 변경안·T8/T8D·DGX Spark 비교. 그림: [docs/redteam.html](docs/redteam.html) |
 
@@ -42,7 +43,7 @@
 | DSpark MTP 헤드 (3층) | 원본 | 원본 | 5.6GB | p150a |
 | DMTP 블록 초안 (DFlash2급, 5층 내외) | 직접 학습 | BF16/FP8 | 약 1.5GB (추정) | p150a |
 | KV·작업공간·런타임 | | | 약 7GB | 장치마다 약 1GB (4060 Ti는 프리필용 2GB) |
-| Engram (1·14층 n-gram) | FP8 | 그대로 | 196GB | HR630X CPU1 NVMe (`io_uring` + `O_DIRECT`) |
+| Engram (1·14층 n-gram) | FP8 | 그대로 | 196GB | 리더 SATA SSD 2장 이상에 나눠 저장 (`io_uring` + `O_DIRECT`) + 램 행 캐시 |
 | 체크포인트 전체 | | | 약 510GB | |
 
 ### VRAM 128GB 배치
@@ -71,7 +72,7 @@
 
 ### 한눈에 보는 비율
 
-| | VRAM | 램 | NVMe |
+| | VRAM | 램 | SSD (SATA) |
 |---|---:|---:|---:|
 | routed 전문가 (288.8GB) | 36.6% (105.6GB) | 63.4% (183GB) | 0% |
 | dense·라우터·MTP·초안 | 100% | 0% | 0% |
