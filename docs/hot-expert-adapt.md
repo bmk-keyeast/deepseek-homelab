@@ -4,7 +4,8 @@
 다른 도메인의 프로필로 배치하면 VRAM 46%에서 적중률이 39~59%로 떨어져 균등 배치보다도 나빴다(tuff `results/ds_trace.md`).
 
 **결정 (2026-12-08): tuff는 [VoltaXceed](https://github.com/wjsghk7664/VoltaXceed)(이하 VX)의 전문가 캐싱·CPU 오프로딩 방식을 따른다.**
-이 문서는 1) Strata·VX·Basalt가 어떻게 다른지, 2) VX 방식을 우리 구성(V4.1, 이종 GPU 8장, 소켓 3~4개 램 풀, 2노드)에 맞게 옮긴 설계를 적는다.
+이 문서는 1) Strata·VX·Basalt가 어떻게 다른지, 2) VX 방식을 우리 구성(V4.1, 이종 GPU 7장, 소켓 3~4개 램 풀, 2노드)에 맞게 옮긴 설계를 적는다.
+속도 비교(우리 구성에서 분할 방식 차이는 ±1~3%)와 엔진 전체 구조는 [engine-architecture](engine-architecture.md).
 VX 상수는 2026-12-08 기준 `main`의 소스(`src/offload/sched.*`, `market_dyn.*`, `cpu_lane.h`, `tier/ram_market.h`, `p1_window_lease.h`, `moe_stage_gpu.cuh`)에서 읽었다.
 
 ## 1. 엔진별 비교
@@ -87,6 +88,7 @@ for m in 0..32:                    # 층 미스 수
 ### 3.4 CPU 레인 (청크 exactly-once + GPU 폴백)
 
 - 소켓(NUMA)별 작업 큐. 작업자는 그 소켓 코어에 고정, 인터럽트가 몰린 코어는 뺀다.
+- **청크 = 행 조각.** 콜드 전문가는 행 단위로 소켓 풀에 나뉘어 있으므로([optimization-plan 2.1](optimization-plan.md)) 각 소켓은 자기 행 조각만 발행한다. VX의 NUMA 간 훔치기는 쓰지 않는다(가중치는 QPI·UPI를 건너지 않음).
 - 전문가를 64뉴런 청크 36개로 쪼개 발행. 작업자는 청크마다 `take` 워드를 확인한 뒤 잡고, 잡은 청크는 반드시 끝낸다.
 - **마감 = 예측 CPU 시간 × 2.0 + 50µs (상한 4ms).** 마감 때 아직 안 잡힌 청크는 GPU가 가져간다. 그 청크 가중치는 해당 소켓 램에서 PCIe로 읽는다(약 82µs/청크).
 - 결과 합산: 전문가 전체가 CPU면 CPU 합, 일부면 CPU 부분합 + GPU 청크. 결정은 되돌리지 않는다.

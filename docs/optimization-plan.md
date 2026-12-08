@@ -164,6 +164,8 @@ T8D가 T8보다 나은 이유도 2.1에 있다. 행 분할을 하면 T8D가 +10~
 
 ## 11. 엔진(tuff)에 필요한 것
 
+전체 구조와 구현 순서는 [engine-architecture](engine-architecture.md).
+
 지금 tuff에는 아래가 없다. 위 계획은 이것들이 있어야 시작할 수 있다.
 
 1. DeepSeek-V4.1 참조 디코드(압축 KV·인덱서·Engram·하이퍼커넥션·`sqrtsoftplus` 라우팅·MTP) → 실제 가중치로 라우팅 일치 확인
