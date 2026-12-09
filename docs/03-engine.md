@@ -186,14 +186,33 @@ MI50은 GPU 7장 중 4장이고 리더 dense도 맡는다. 실효 대역폭 가�
 | ROCm 7.x | gfx906용 rocBLAS 커널 없음 (furnace). 커뮤니티 7.14 빌드는 gfx906 지원 | decode·프리필 GEMM 모두 자체 커널이라 rocBLAS 불필요 |
 | vBIOS·ECC 혼용 | 한 장만 ECC 꺼진 vBIOS면 ROCm 오류 (Level1Techs) | 4장 vBIOS 통일, 원래 MI50 vBIOS |
 
-### 12.2 FP4 전문가 GEMV
+### 12.2 FP4 전문가 GEMV (W4A16)
 
-- **Exact 경로:** e2m1 니블의 `e1 e0 m` 3비트를 fp16 비트 9~11에, 부호를 비트 15에 놓으면 원래 값 × 2⁻¹⁴인 fp16이 된다(0.5는 서브노멀). 2¹⁴는 블록 e8m0 스케일에 합친다. 이어서 `v_dot2_f32_f16`, fp32 누산. 비트 연산만으로 LUT가 필요 없다.
-  - 조건: `v_dot2_f32_f16`이 fp16 서브노멀을 그대로 처리해야 한다. 실물에서 CPU 기준값과 비트 단위로 비교한다.
-- **Lossy 경로:** e2m1 × 2 = {0, ±1, …, ±12}는 int8에 정확히 들어가 `v_dot4_i32_i8`로 계산할 수 있다. 활성값 int8 양자화가 손실이라 Lossy 등록부에 둔다.
-- **연산 예산:** 1TB/s를 다 쓰려면 dword(가중치 8개)당 VALU 연산을 약 30개 안에서 끝내야 한다(60 CU × 64 레인 × 1.725GHz ÷ 약 0.87TB/s ÷ 4B).
-  - 디코드 1토큰: 언팩 약 6 + dot2 4 + 스케일 ≈ 11. 여유.
-  - 검증 토큰 m개: 6 + 4m. **m = 5에서 약 27, m = 6부터 연산 병목.** 언팩 결과를 레지스터에 두고 m개 토큰에 재사용하고, m ≥ 5에서는 Lossy int8 경로를 고를 수 있게 한다. DMTP 초안 수 적응이 이 꺾임을 보게 한다.
+VRAM에는 FP4 원본(4.25비트)이 그대로 있고, fp16으로 푸는 것은 레지스터 안에서만 한다. 읽는 양과 용량은 FP4 그대로다. MI50·V100·P100·4060 Ti 모두 FP4 하드웨어가 없어서(FP4 행렬 연산은 MI355·Blackwell부터) 이렇게 하는 것이 표준이고, decode는 메모리 병목이라 하드웨어 FP4가 있어도 이득이 거의 없다.
+
+- **Exact 경로:** e2m1 니블의 `e1 e0 m` 3비트를 fp16 비트 9~11에, 부호를 비트 15에 놓으면 원래 값 × 2⁻¹⁴인 fp16이 된다(0.5는 서브노멀). 2¹⁴는 블록 e8m0 스케일에 합친다. 이어서 `v_dot2_f32_f16`, fp32 누산.
+  - NVFP4(Step 5)의 e4m3 스케일도 하위 7비트를 7칸 올리고 부호를 15에 놓으면 값 × 2⁻⁸인 fp16이 된다.
+  - 두 트릭과 아래 재배치 언팩은 `scripts/kern/fp4_unpack_check.py`로 전수·무작위 검증했다(e2m1 16/16, e4m3 254/254, dword 20,000개 일치).
+  - 조건: `v_dot2_f32_f16`이 fp16 서브노멀을 그대로 처리해야 한다. 안 되면 대체 경로로 `v_perm_b32` 8바이트 표(크기 0~7 → fp16 상위 바이트 0x00·0x38·0x3C·0x3E·0x40·0x42·0x44·0x46, 모두 정규수)를 쓴다. dword당 약 4연산이 는다.
+- **로드 시 재배치:** 16비트 반쪽마다 값 4개를 아래 위치에 두면 dword 하나(가중치 8개)가 VALU 11개로 half2 4개가 된다. 순진하게 니블 순서대로 두면 약 15개다.
+
+  | 값 | 크기 비트 | 부호 비트 | 언팩 | VALU |
+  |---|---|---|---|---:|
+  | A | 9~11 | 15 | `q & 0x8E008E00` | 1 |
+  | B | 6~8 | 12 | `(q << 3) & 0x8E008E00` | 2 |
+  | C | 3~5 | 13 | `((q << 6) & 0x0E000E00) \| ((q << 2) & 0x80008000)` (`v_and_or_b32`) | 4 |
+  | D | 0~2 | 14 | `((q << 9) & 0x0E000E00) \| ((q << 1) & 0x80008000)` | 4 |
+
+- **Lossy 경로 (int8, dp4a류):** e2m1 × 2 = {0, ±1, …, ±12}는 int8에 정확히 들어간다. `v_perm_b32` 표 두 개(양수·음수) + 부호 선택으로 dword당 약 8연산에 풀고, `v_dot4_i32_i8` 2개로 토큰 하나를 계산한다. 활성값을 32개 블록마다 int8로 양자화하는 것이 손실이라 Lossy 등록부에 둔다.
+- **연산 예산:** HBM 약 0.87TB/s를 다 쓰려면 dword당 VALU 약 30개 안에서 끝내야 한다(60 CU × 64 레인 × 1.725GHz ÷ (0.87TB/s ÷ 4B)).
+
+  | 경로 | dword당 VALU (검증 토큰 m개) | 메모리 병목이 유지되는 m |
+  |---|---|---|
+  | Exact (fp16 dot2) | 11 + 4.5m (언팩은 m개 토큰이 공유, 스케일 FMA 0.25m, 리덕션 0.25m) | **m ≤ 4** |
+  | Exact, 서브노멀 대체 경로 | 15 + 4.5m | m ≤ 3 |
+  | Lossy int8 (`v_dot4`) | 8 + 2.5m (추정) | m ≤ 8 |
+
+  디코드(m = 1)는 예산의 절반이다. DMTP 초안 4 이상(m ≥ 5)에서 Exact 경로는 연산 병목이 되므로, 초안 수 적응이 MI50의 꺾임을 보게 하고 사용자가 허용하면 m ≥ 5에서 int8 경로로 바꾼다.
 
 ### 12.3 영속 커널과 CU 분할
 
@@ -205,17 +224,59 @@ MI50은 GPU 7장 중 4장이고 리더 dense도 맡는다. 실효 대역폭 가�
 
 - 메모리 병목이라 sclk 1725 고정, mclk 기본 1000MHz(1024GB/s). furnace는 mclk 1125(HBM 오버클럭)를 쓰지만 안정성 위험이 있어 기본으로 하지 않는다.
 - 전력 제한 225W와 300W의 t/s 차이를 잰다. 메모리 병목이면 손실이 거의 없고 발열·소음이 준다.
+- sclk도 1400MHz 정도로 낮춰 본다. 단, m이 클 때는 연산 예산이 sclk에 비례해 줄어든다(1400MHz면 dword당 약 24, Exact m ≤ 3). 디코드 전용 프로필과 검증용 프로필을 따로 둔다.
 
-### 12.5 실물 측정 순서
+### 12.5 작업 단위와 커널 구조
+
+전문가 크기는 3 × 5120 × 2304이고, 행 분할은 중간 차원(2304)을 나눈다. MI50 한 장의 몫은 전문가마다 약 17%, 약 400행이다.
+
+- **분할 단위는 32행 블록이다.** down 행렬의 e8m0 스케일 블록이 중간 차원을 따라 32개씩 묶여 있어서, 장치 몫은 32의 배수여야 한다. 계획기는 비율을 1/72(약 1.4%) 단위로 반올림한다. MI50 몫은 전문가마다 12~13블록이다.
+- **작업 단위 = (전문가, 32행 블록).** 단위 하나는 gate·up 32행 × 5120(174KB)과 down 5120 × 32열(87KB), 합 261KB다. 모든 단위의 크기가 같아서 부하가 고르다. 층마다 적중 전문가 약 5개 × 12블록 ≈ 60단위 = MI50의 CU 60개와 맞는다. 단위 하나는 CU 하나에서 약 18µs(261KB ÷ CU당 14.5GB/s)다.
+- **단위 안에서 전문가가 끝난다.** CU가 자기 32행의 gate·up → SiLU × up → 같은 32열의 down까지 하고 5120 부분합을 낸다. gate·up과 down 사이에 GPU 전체 배리어가 없다.
+- **gate·up 단계:** 워크그룹 wave 5개(320레인)가 두 행씩 처리한다. 레인마다 K 블록 하나(32개 = `dwordx4` 1개 + 스케일 1바이트)를 맡고, 그 블록의 활성값 32개(half2 16개 × m)를 VGPR에 계속 들고 있다. 활성값을 LDS에서 다시 읽지 않는다(그러면 m ≈ 4에서 LDS 대역폭이 먼저 찬다). 행 합산은 행 여러 개를 모아 전치 리덕션(DPP)으로 한다.
+- **down 단계:** 행마다 블록이 하나뿐이라 레인 = 행이다. 중간 활성값 32개는 모든 레인이 같으니 LDS에서 한 번 읽어 VGPR에 둔다. 리덕션이 없다.
+- **부분합 합산:** gfx906에는 전역 메모리 float atomic add가 없다(gfx908부터). 단위마다 부분합(5120 fp32, 20KB)을 L2에 쓰고, 마지막에 도착한 워크그룹이 더한다. 60단위면 1.2MB로 L2(4MB) 안에서 끝난다. 결과는 게이트 가중치를 곱해 허브 슬롯으로 밀어 넣는다.
+- **동시에 진행 중인 읽기:** HBM 지연을 약 0.7µs로 보면 870GB/s에는 GPU 전체 약 0.6MB, CU당 약 10KB가 진행 중이어야 한다. wave 5개 × `dwordx4` 4개 선발행 = CU당 20KB로 충분하다.
+- **VGPR:** 활성값 16m + 선발행 로드 16 + 언팩·누산 약 20. m = 4에서 약 100개라 SIMD당 wave 2개(CU당 8개)가 된다. 위 선발행에 충분하다.
+- **그 밖:** 가중치는 `__builtin_nontemporal_load`로 읽어 L2에 부분합과 활성값을 남긴다. 영속 커널의 폴링은 wave 하나만 하고 나머지는 `s_sleep`. 단위는 원자 카운터 작업 큐로 나눠 적중 수(3~20개)가 달라져도 CU가 놀지 않게 한다.
+- **리더 MI50 dense (FP8):** e4m3 → fp16도 같은 비트 트릭이다. 가중치 8비트라 dword당 가중치 4개, 언팩 약 4 + dot2 2m로 여유가 있다.
+
+### 12.6 P100과 비교
+
+| | MI50 16GB | P100 16GB (PCIe) |
+|---|---|---|
+| 이론 / 실효 대역폭 | 1024 / 약 870GB/s (`dwordx4`, gfx906 위키) | 732 / 약 550~590GB/s (75~80% 추정, 실측 못 찾음) |
+| Exact W4A16 계산 | `v_dot2_f32_f16`: fp16 입력, fp32 누산, 명령 하나에 곱셈 2개 | dot2 없음. fp32로 바꿔 FMA, dword당 약 8 + 8m, 예산 약 33 → **m ≤ 3** |
+| int8 내적 (dp4a류) | `v_dot4_i32_i8`, `v_dot8` 있음 | **없음** (sm_61부터). llama.cpp 기본 경로에서 크게 느린 이유 |
+| 스택 | ROCm 비공식(커뮤니티 7.14 빌드) | CUDA 12.9 + R580(V100과 같음, R590부터 제외) |
+| P2P / 노드 간 GPU RDMA | PCIe P2P 보고 엇갈림 / dma-buf 내보내기 가능 | CUDA P2P 됨 / dma-buf는 nvidia-open이 필요한데 Pascal 미지원, peermem + mlx4는 미검증 |
+| 전력 | 300W | 250W |
+
+우리 구성에서 MI50 4장을 바꿨을 때(최상, `mi50_sweep.py`, 영어 / 한국어 / 코드 t/s):
+
+| GPU 4장 | MTP 없음 | DMTP |
+|---|---|---|
+| MI50, 커널 85% | 73.9 / 85.3 / 65.7 | 95.8 / 128.7 / 154.6 |
+| MI50, 커널 55% (현재 가정) | 68.6 / 77.8 / 61.6 | 90.8 / 120.3 / 149.2 |
+| P100, 570GB/s | 68.7 / 78.0 / 61.7 | 90.9 / 120.6 / 149.3 |
+| P100, 512GB/s | 67.4 / 76.2 / 60.7 | 89.7 / 118.5 / 147.9 |
+
+- **MI50이 앞서려면 커널이 이론의 56% 이상을 내야 한다.** 다 되면 +8~9%(DMTP +4~7%). 병목이 콜드 CPU와 동기화라 차이가 줄어든다.
+- 위 표에는 검증 토큰 계산 병목이 빠져 있다. DMTP 초안 4~5에서 P100 Exact는 m ≤ 3에서 꺾이고, MI50은 m ≤ 4(Exact) 또는 m ≤ 8(int8)이라 DMTP에서는 차이가 더 벌어진다.
+- **판정:** MI50 한 장으로 재배치 FP4 GEMV(16MB, m = 1)가 약 715GB/s(70%) 이상이면 MI50 확정. 약 570GB/s 이하면 P100과 같으니 스택 단일화를 보고 다시 판단한다. 가격 비교는 사용자 확인 필요.
+- 커뮤니티 비교(조건 다름): Llama 2 7B Q4_0 tg128에서 P100 약 58 t/s(CUDA), MI50 약 110 t/s(Vulkan). Strata에서 Qwen3.8 125B IQ3_XXS 2장은 P100 30~60, MI50 66.9 t/s(MTP 켬).
+
+### 12.7 실물 측정 순서
 
 1. 1장 `dwordx4` 스트리밍 GB/s (위키 약 870이 나오는지).
 2. 재배치 FP4 GEMV, 16MB, m = 1·3·5·7. m = 1에서 스트리밍의 85% 이상이 목표, m이 커질 때 꺾이는 지점.
-3. fp16 서브노멀 Exact 검증 (CPU 기준값과 비트 단위 일치).
+3. fp16 서브노멀 Exact 검증 (CPU 기준값과 비트 단위 일치). 실패하면 `v_perm` 표 경로로 바꾸고 2번을 다시 잰다.
+   - Exact와 int8 경로를 m = 1~8로 재서 연산 병목이 시작되는 m을 확인한다(예상: Exact 4, int8 8).
 4. 영속 커널 도어벨 왕복(µs) 대 층마다 커널 실행.
 5. 같은 소켓 MI50끼리 P2P (`mi50-p2p-check.sh`).
 6. ROCm 6.4.x 대 커뮤니티 7.14 빌드에서 1~5를 비교해 하나로 고정.
 
-출처: [llama.cpp #31765](https://github.com/ggml-org/llama.cpp/issues/31765), [llamacpp-gfx906-furnace](https://github.com/sixvolts/llamacpp-gfx906-furnace), [llamacpp-gfx-906-turbo](https://github.com/arte-fact/llamacpp-gfx-906-turbo), [gfx906 위키](https://skyne98.github.io/wiki-gfx906/print.html), [gfx906-hub](https://github.com/hermesbradgharrison/gfx906-hub), [Level1Techs gfx906 포크](https://forum.level1techs.com/t/glm-and-i-created-a-llama-cpp-fork-optimized-for-amd-gfx906-mi50-mi60-radeon-vii-gcn-hip/254257), [unverbraucht/vllm-gfx906](https://hub.docker.com/r/unverbraucht/vllm-gfx906). 커뮤니티 수치는 대부분 작성자 자체 측정이다.
+출처: [junkgpulab/llama.cpp-p100](https://github.com/junkgpulab/llama.cpp-p100), [llamaperf P100](https://llamaperf.com/gpu/tesla-p100-16gb), [llamaperf MI50](https://llamaperf.com/gpu/amd-mi50-16gb), [AMD Petit FP4 (MI250/MI300)](https://rocm.blogs.amd.com/artificial-intelligence/fp4-mixed-precision/README.html), [llama.cpp #31765](https://github.com/ggml-org/llama.cpp/issues/31765), [llamacpp-gfx906-furnace](https://github.com/sixvolts/llamacpp-gfx906-furnace), [llamacpp-gfx-906-turbo](https://github.com/arte-fact/llamacpp-gfx-906-turbo), [gfx906 위키](https://skyne98.github.io/wiki-gfx906/print.html), [gfx906-hub](https://github.com/hermesbradgharrison/gfx906-hub), [Level1Techs gfx906 포크](https://forum.level1techs.com/t/glm-and-i-created-a-llama-cpp-fork-optimized-for-amd-gfx906-mi50-mi60-radeon-vii-gcn-hip/254257), [unverbraucht/vllm-gfx906](https://hub.docker.com/r/unverbraucht/vllm-gfx906). 커뮤니티 수치는 대부분 작성자 자체 측정이다.
 
 ## 13. 모듈 구성
 
