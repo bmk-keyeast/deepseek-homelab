@@ -97,7 +97,7 @@ sequenceDiagram
 | 호스트 허브 도어벨 | 각 장치가 부분합 하나(게이트 가중치를 미리 곱해 합친 벡터)를 허브 핀드 슬롯에 쓰고 64B 카운터를 올린다. 허브는 `isolcpus` 코어에서 폴링한다 |
 | 밀어 넣기만 | 허브가 결과를 GPU VRAM에 직접 쓰고(대형 BAR, NT store), GPU는 자기 VRAM을 폴링한다. PCIe 읽기가 없다 |
 | 왕복 줄이기 | 라우터를 모든 GPU에 복제해 층당 왕복 3회를 2회로 줄인다. attention 배리어는 리더 노드 안에서만 하고, 노드 간은 층당 MoE 합산 1회다 |
-| P2P·RDMA | 같은 소켓 MI50끼리는 P2P 사전합, 노드 간은 CX3 GPU RDMA(받는 쪽 VRAM), 그 밖은 호스트 슬롯 |
+| P2P·RDMA | 같은 소켓 MI50끼리는 P2P 사전합(gfx906 PCIe P2P가 죽는다는 보고가 있어 호스트 슬롯 대체 경로를 항상 둔다, [12절](#12-mi50-커널-gfx906)), 노드 간은 CX3 GPU RDMA(받는 쪽 VRAM), 그 밖은 호스트 슬롯 |
 | 참가자 | 층마다 일을 받은 장치만 기다린다. 장치마다 영속 커널 + 발행 스레드 하나 |
 | p150a | 호스트가 Tensix L1 슬롯에 직접 쓰고, 상주 커널이 폴링한다. 라우팅·인덱서 top-k는 SRAM에서 끝낸다 |
 
@@ -154,11 +154,70 @@ sequenceDiagram
 | 장치 | 스택 |
 |---|---|
 | V100 · 4060 Ti | **CUDA 12.8/12.9 + 독점 드라이버 R580 계열** (CUDA 13부터 sm_70 제외, nvidia-open 미지원) |
-| MI50 | ROCm (gfx906 지원판 고정). 커널 기준선은 Strata gfx906 포크 |
+| MI50 | ROCm 6.4.x와 커뮤니티 7.14 gfx906 빌드를 둘 다 재고 하나로 고정. 커널 기준선은 Strata gfx906 포크와 llama.cpp gfx906 포크(furnace). 상세는 [12절](#12-mi50-커널-gfx906) |
 | p150a | tt-metal 고정 버전 |
 | CX3 | 최신 커널 inbox mlx4 + dma-buf 직접 패치 ([details/cx3-gdr-port](details/cx3-gdr-port.md)) |
 
-## 12. 모듈 구성
+## 12. MI50 커널 (gfx906)
+
+MI50은 GPU 7장 중 4장이고 리더 dense도 맡는다. 실효 대역폭 가정(현재 55%)에 따라 최상 시나리오가 이만큼 움직인다(`scripts/redteam/mi50_sweep.py`, 영어 / 한국어 / 코드 t/s).
+
+| MI50 실효 대역폭 | MTP 없음 | DMTP |
+|---|---|---|
+| 15% (층마다 커널을 띄우는 배치 1 상태) | 55.9 / 60.9 / 51.8 | 78.1 / 98.1 / 134.2 |
+| 30% | 61.8 / 68.6 / 56.4 | 84.1 / 109.5 / 141.7 |
+| **55% (현재 가정)** | 68.6 / 77.8 / 61.6 | 90.8 / 120.3 / 149.2 |
+| 75% | 72.4 / 83.1 / 64.5 | 94.4 / 126.3 / 153.1 |
+| 85% (재배치 커널 목표) | 73.9 / 85.3 / 65.7 | 95.8 / 128.7 / 154.6 |
+| 85% + 층마다 고정 비용 30µs | 71.1 / 80.0 / 64.1 | 94.7 / 126.6 / 154.5 |
+
+올리면 +4~10%, 못 만들면 −16~22%다. 병목이 콜드 CPU 경로와 동기화라 위쪽 이득은 작고 아래쪽 손해가 크다. 목표는 최고 대역폭보다 **층마다 실행 지연에 묶이지 않는 것**이다. 층마다 MI50 한 장이 읽는 양은 약 16MB(약 20µs)라 커널 실행 한 번(수~십수 µs)이 그대로 손해가 된다.
+
+### 12.1 커뮤니티에서 확인된 것
+
+| 기법 | 근거 | tuff 적용 |
+|---|---|---|
+| 로드할 때 가중치를 wave64 연속 읽기 형태로 재배치 | furnace 포크: 원래 배치 HBM 약 58% → 재배치 약 89% (측정 방법 미공개) | FP4 원본 순서만 바꾸므로 무손실. e8m0 스케일을 데이터 옆에 끼워 한 스트림으로 읽는다 |
+| `dwordx4` 로드 | gfx906 위키: 약 870GB/s (`dword` 약 814) | 기본 |
+| DPP·`ds_swizzle` 리덕션 | DPP 약 1780 Gxchg/s, LDS 약 906 | wave 안 합산은 DPP |
+| 독립 누산기 (ILP) | `sdot4` 직렬 약 22 TOPS, ILP4 약 44 TOPS | 펼치기 4 이상 |
+| 실행 오버헤드 제거 | HIP graphs +8~10% (주장, 미검증) | 영속 커널 (12.3), graphs는 대체 경로 |
+| PCIe P2P | furnace·turbo: "HIP 런타임 안에서 죽는다" / gfx906-hub: 된다는 가이드 | `mi50-p2p-check.sh`로 확인, 안 되면 호스트 슬롯 |
+| ROCm 7.x | gfx906용 rocBLAS 커널 없음 (furnace). 커뮤니티 7.14 빌드는 gfx906 지원 | decode·프리필 GEMM 모두 자체 커널이라 rocBLAS 불필요 |
+| vBIOS·ECC 혼용 | 한 장만 ECC 꺼진 vBIOS면 ROCm 오류 (Level1Techs) | 4장 vBIOS 통일, 원래 MI50 vBIOS |
+
+### 12.2 FP4 전문가 GEMV
+
+- **Exact 경로:** e2m1 니블의 `e1 e0 m` 3비트를 fp16 비트 9~11에, 부호를 비트 15에 놓으면 원래 값 × 2⁻¹⁴인 fp16이 된다(0.5는 서브노멀). 2¹⁴는 블록 e8m0 스케일에 합친다. 이어서 `v_dot2_f32_f16`, fp32 누산. 비트 연산만으로 LUT가 필요 없다.
+  - 조건: `v_dot2_f32_f16`이 fp16 서브노멀을 그대로 처리해야 한다. 실물에서 CPU 기준값과 비트 단위로 비교한다.
+- **Lossy 경로:** e2m1 × 2 = {0, ±1, …, ±12}는 int8에 정확히 들어가 `v_dot4_i32_i8`로 계산할 수 있다. 활성값 int8 양자화가 손실이라 Lossy 등록부에 둔다.
+- **연산 예산:** 1TB/s를 다 쓰려면 dword(가중치 8개)당 VALU 연산을 약 30개 안에서 끝내야 한다(60 CU × 64 레인 × 1.725GHz ÷ 약 0.87TB/s ÷ 4B).
+  - 디코드 1토큰: 언팩 약 6 + dot2 4 + 스케일 ≈ 11. 여유.
+  - 검증 토큰 m개: 6 + 4m. **m = 5에서 약 27, m = 6부터 연산 병목.** 언팩 결과를 레지스터에 두고 m개 토큰에 재사용하고, m ≥ 5에서는 Lossy int8 경로를 고를 수 있게 한다. DMTP 초안 수 적응이 이 꺾임을 보게 한다.
+
+### 12.3 영속 커널과 CU 분할
+
+- decode 내내 장치마다 커널 하나가 떠 있고, VRAM의 도어벨 플래그를 시스템 범위 atomic(`__hip_atomic_load(..., __HIP_MEMORY_SCOPE_SYSTEM)`)으로 폴링한다. 허브는 밀어 넣기만 한다([5절](#5-동기화)).
+- 리더 MI50 #1·#2는 dense와 전문가를 같이 한다. `hipExtStreamCreateWithCUMask`로 CU를 나누거나 메가커널 하나에 둘 다 넣는다. 둘 다 재서 고른다.
+- 대체 경로: HIP graphs(`GGML_HIP_GRAPHS`류). 커뮤니티에 graph·`hipMalloc` 교착 보고가 있어 실행 중 할당은 하지 않는다.
+
+### 12.4 클럭·전력
+
+- 메모리 병목이라 sclk 1725 고정, mclk 기본 1000MHz(1024GB/s). furnace는 mclk 1125(HBM 오버클럭)를 쓰지만 안정성 위험이 있어 기본으로 하지 않는다.
+- 전력 제한 225W와 300W의 t/s 차이를 잰다. 메모리 병목이면 손실이 거의 없고 발열·소음이 준다.
+
+### 12.5 실물 측정 순서
+
+1. 1장 `dwordx4` 스트리밍 GB/s (위키 약 870이 나오는지).
+2. 재배치 FP4 GEMV, 16MB, m = 1·3·5·7. m = 1에서 스트리밍의 85% 이상이 목표, m이 커질 때 꺾이는 지점.
+3. fp16 서브노멀 Exact 검증 (CPU 기준값과 비트 단위 일치).
+4. 영속 커널 도어벨 왕복(µs) 대 층마다 커널 실행.
+5. 같은 소켓 MI50끼리 P2P (`mi50-p2p-check.sh`).
+6. ROCm 6.4.x 대 커뮤니티 7.14 빌드에서 1~5를 비교해 하나로 고정.
+
+출처: [llama.cpp #31765](https://github.com/ggml-org/llama.cpp/issues/31765), [llamacpp-gfx906-furnace](https://github.com/sixvolts/llamacpp-gfx906-furnace), [llamacpp-gfx-906-turbo](https://github.com/arte-fact/llamacpp-gfx-906-turbo), [gfx906 위키](https://skyne98.github.io/wiki-gfx906/print.html), [gfx906-hub](https://github.com/hermesbradgharrison/gfx906-hub), [Level1Techs gfx906 포크](https://forum.level1techs.com/t/glm-and-i-created-a-llama-cpp-fork-optimized-for-amd-gfx906-mi50-mi60-radeon-vii-gcn-hip/254257), [unverbraucht/vllm-gfx906](https://hub.docker.com/r/unverbraucht/vllm-gfx906). 커뮤니티 수치는 대부분 작성자 자체 측정이다.
+
+## 13. 모듈 구성
 
 ```
 tuff/
@@ -176,7 +235,7 @@ tuff/
 └── tools/     KL 패널, 프로필 생성, 벤치 세트
 ```
 
-## 13. 참고 엔진에서 가져온 것
+## 14. 참고 엔진에서 가져온 것
 
 | 출처 | 가져온 것 | 안 가져온 것 |
 |---|---|---|
@@ -185,7 +244,7 @@ tuff/
 | Basalt | 교체 수는 작게(12개가 96개보다 +15%), 창 수로 세는 결정성, 도메인 프로필 저장, FP8 KV 옵션, 드래프터 전문가 32개 | 피어 카드에 층 통째 배치, 캐시 인지 라우팅 기본 켬 |
 | DGX sPLIce · gr8 | NVMe 영구 prefix, 노드 사이엔 작은 행 조회만 | 원격 드래프터, 원격 KV 노드 |
 
-## 14. 하지 않는 것
+## 15. 하지 않는 것
 
 - V100 HBM 클럭 언락.
 - 느슨한 수락, 캐시 인지 라우팅을 기본값으로 쓰기.
