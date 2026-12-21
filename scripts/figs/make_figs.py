@@ -31,7 +31,7 @@ def system():
           text(36, 100, "Xeon Platinum 8259CL × 2 (Cascade Lake, AVX-512) · 소켓 간 UPI", 11.5, 400, INK2)]
     b += [rect(34, 114, 182, 422, "cpu", r=8), text(46, 136, "CPU1 · 보조 소켓", 13, 700)]
     b += [card(44, 146, 162, 52, "mem", "램 8GB", ["지금은 부팅용만"]),
-          card(44, 206, 162, 66, "mem", "DDR4 6채널 채우기", ["네 번째 콜드 풀", "예상 +9~12%"], dash=True, tag="계획"),
+          card(44, 206, 162, 66, "mem", "DDR4 6채널 채우기", ["네 번째 콜드 풀", "예상 +5~9%"], dash=True, tag="계획"),
           card(44, 280, 162, 66, "sto", "옵테인 P4800X 375GB", ["PCIe 3.0 x4", "Engram · prefix 캐시"]),
           card(44, 354, 162, 52, "sto", "SATA SSD", ["OS"])]
     b += [rect(226, 114, 300, 422, "cpu", r=8), text(238, 136, "CPU2 · 작업 소켓", 13, 700)]
@@ -41,7 +41,7 @@ def system():
     y = 206
     for n, l, s in devs:
         b.append(card(236, y, 280, 46, "gpu", n, [s], tag=l)); y += 52
-    b.append(card(236, y, 280, 46, "net", "CX3 FDR (544+FLR)", ["노드 간 RDMA"], tag="x8")); cx3_l = y + 23; y += 56
+    b.append(card(236, y, 280, 46, "net", "CX3 FDR (544+FLR)", ["노드 간 RDMA (호스트 램)"], tag="x8")); cx3_l = y + 23; y += 56
     b += [text(238, y + 8, "허브: 도어벨 폴링 · 부분합 · 시장 결정", 11.5, 600),
           text(238, y + 25, "CPU 레인: 콜드 청크 작업자 8~10코어", 11.5, 400, INK2)]
     # 팔로워
@@ -50,22 +50,22 @@ def system():
     b += [rect(594, 114, 236, 422, "cpu", r=8), text(606, 136, "소켓1", 13, 700)]
     b += [card(604, 146, 216, 52, "mem", "DDR3-2133 4채널 64GB", ["오버클럭 확인 · 콜드 행 약 28%"])]
     y = 206
-    for n, l, s in [("RTX 4060 Ti 16GB", "x8", "핫 캐시 · 프리필 보조"), ("MI50 #4 16GB", "x8", "핫 캐시")]:
+    for n, l, s in [("RTX 4060 Ti 16GB", "x8", "핫 캐시 · 프리필 보조")]:
         b.append(card(604, y, 216, 46, "gpu", n, [s], tag=l)); y += 52
     b.append(card(604, y, 216, 46, "net", "CX3 FDR", ["소켓1 x16#3 · lspci로 확인"], tag="x8")); cx3_f = y + 23; y += 56
-    b += [card(604, 380, 216, 52, "sto", "SATA SSD", ["OS · 시작 로드만"]),
-          text(606, 456, "허브: 부분합을 합쳐 1메시지", 11.5, 600), text(606, 473, "CPU 레인 작업자", 11.5, 400, INK2)]
+    b += [card(604, 328, 216, 52, "sto", "SATA SSD", ["OS · 시작 로드만"]),
+          text(606, 404, "허브: 부분합을 합쳐 1메시지", 11.5, 600), text(606, 421, "CPU 레인 작업자", 11.5, 400, INK2)]
     b += [rect(840, 114, 226, 422, "cpu", r=8), text(852, 136, "소켓2", 13, 700)]
     b += [card(850, 146, 206, 52, "mem", "DDR3-2133 4채널 64GB", ["콜드 행 약 28%"]),
-          card(850, 206, 206, 46, "gpu", "MI50 #3 16GB", ["핫 캐시"], tag="x16"),
-          card(850, 258, 206, 46, "plan", "빈 x16", ["여유 슬롯"], dash=True),
+          card(850, 206, 206, 46, "gpu", "RTX 2070 Super 8GB", ["핫 캐시"], tag="x16"),
+          card(850, 258, 206, 46, "plan", "빈 x16", ["나중에 MI50 추가"], dash=True),
           text(852, 330, "CPU 레인 작업자", 11.5, 400, INK2)]
     # 링크
     st = C["net"][0]
     b += [f'<path d="M516 {cx3_l} H560 V{cx3_f} H604" fill="none" stroke="{st}" stroke-width="3"/>',
           text(560, (cx3_l + cx3_f) / 2, "FDR 56Gb/s", 11, 600, st, "middle", f'transform="rotate(-90 560 {(cx3_l + cx3_f) / 2})" dy="-6"')]
     # 요약
-    chips = [("VRAM 128GB", "GPU 7장 · 핫 전문가 101.4GB"), ("램 224GB", "DDR4 96 + DDR3 128 · 콜드 187GB"),
+    chips = [("VRAM 104GB", "GPU 6장 · 핫 전문가 79GB"), ("램 224GB", "DDR4 96 + DDR3 128 · 콜드 148GB"),
              ("Engram 203GB", "리더 옵테인 SSD P4800X"), ("노드 간 트래픽", "층당 부분합 1회 · 수십 KB")]
     x = 20
     for t, s in chips:
@@ -80,8 +80,8 @@ def system():
 # ---------- 2. 용량 배치 ----------
 def placement():
     W, X0, BW = 900, 180, 680
-    rows = [("VRAM", 128, [("핫 전문가 101.4", 101.4, "#257de0", "#ffffff"), ("주황: dense·초안·비전 18.6", 18.6, "#f47230", INK), ("회색: KV·작업 8", 8, "#d9d9d9", INK)]),
-            ("램 (두 노드)", 224, [("콜드 전문가 187 (리더 81 · 팔로워 106)", 187, "#00b894", INK), ("회색: OS 16", 16, "#d9d9d9", INK), ("여유 21", 21, "#eeeeee", INK)]),
+    rows = [("VRAM", 104, [("핫 전문가 79.2", 79.2, "#257de0", "#ffffff"), ("주황: dense·초안·비전 17.1", 17.1, "#f47230", INK), ("회색: KV·작업 7.7", 7.7, "#d9d9d9", INK)]),
+            ("램 (두 노드)", 224, [("콜드 전문가 148 (리더 64 · 팔로워 84)", 148, "#00b894", INK), ("회색: OS 16", 16, "#d9d9d9", INK), ("사본·여유 60", 60, "#eeeeee", INK)]),
             ("P4800X (리더)", 375, [("Engram 210 (행 패킹 후)", 210, "#f2a600", INK), ("prefix 캐시 165", 165, "#d9d9d9", INK)])]
     scale = BW / 375
     b = [text(20, 32, "어디에 무엇을 두나 (GB)", 18, 700), text(20, 52, "막대 길이는 같은 눈금(375GB = 전체 폭)", 11.5, 400, INK2)]
@@ -103,23 +103,23 @@ def placement():
     return svg(W, y + 44, "".join(b), "용량 배치")
 
 # ---------- 3. 예상 TPS ----------
-TPS = {"최악": {"영어": (30.8, 37.3), "한국어": (34.9, 46.1), "코드": (27.9, 56.2)},
-       "중간": {"영어": (50.9, 62.7), "한국어": (57.4, 79.7), "코드": (46.2, 93.7)},
-       "최상": {"영어": (64.6, 80.6), "한국어": (73.7, 103.5), "코드": (58.3, 121.6)},
-       "최상+CPU1": {"영어": (70.6, 91.4), "한국어": (77.7, 113.5), "코드": (64.6, 146.3)}}
+TPS = {"나쁨": {"영어": (46.6, 54.8), "한국어": (50.0, 65.4), "코드": (43.7, 72.9)},
+       "중간": {"영어": (54.1, 64.4), "한국어": (58.8, 77.5), "코드": (50.4, 85.0)},
+       "최상": {"영어": (66.8, 78.7), "한국어": (73.9, 95.1), "코드": (61.2, 100.2)},
+       "최상+CPU1": {"영어": (71.3, 88.0), "한국어": (77.3, 106.4), "코드": (66.9, 123.9)}}
 def tps():
     W, H = 960, 420
     PW, PH, top, left, gap = 290, 280, 80, 50, 20
     b = [text(20, 30, "예상 decode 속도 (t/s, 모델값)", 18, 700),
-         text(20, 50, "같은 눈금 · 막대 위 숫자는 최상 시나리오만 · 전체 값은 표 참고", 11.5, 400, INK2)]
+         text(20, 50, "같은 눈금 · 막대 위 숫자는 중간 시나리오만 · 전체 값은 표 참고", 11.5, 400, INK2)]
     # 범례
     for i, (col, n) in enumerate((("#257de0", "추측 없음"), ("#f47230", "DSpark (엄격 무손실)"))):
         b += [f'<rect x="{600 + i * 120}" y="20" width="12" height="12" rx="2" fill="{col}"/>', text(618 + i * 120, 31, n, 12, 400, INK)]
-    ymax = 200
+    ymax = 150
     for p, dom in enumerate(("영어", "한국어", "코드")):
         x0 = left + p * (PW + gap)
         b.append(text(x0, top - 10, dom, 14, 700))
-        for t in (0, 50, 100, 150, 200):
+        for t in (0, 50, 100, 150):
             yy = top + PH - t / ymax * PH
             b.append(f'<line x1="{x0}" x2="{x0 + PW}" y1="{yy:.1f}" y2="{yy:.1f}" stroke="#ececec"/>')
             if p == 0: b.append(text(x0 - 6, yy + 4, str(t), 10.5, 400, INK2, "end"))
@@ -129,10 +129,10 @@ def tps():
             for k, (v, col) in enumerate(((a, "#257de0"), (d, "#f47230"))):
                 bx = x0 + g * gw + 10 + k * 26; h = v / ymax * PH; by = top + PH - h
                 b.append(f'<path d="M{bx} {top + PH} V{by + 4:.1f} Q{bx} {by:.1f} {bx + 4} {by:.1f} H{bx + 20} Q{bx + 24} {by:.1f} {bx + 24} {by + 4:.1f} V{top + PH} Z" fill="{col}"/>')
-                if sc == "최상": b.append(text(bx + 12, by - 5, f"{v:.0f}", 11, 600, INK, "middle"))
+                if sc == "중간": b.append(text(bx + 12, by - 5, f"{v:.0f}", 11, 600, INK, "middle"))
             b.append(text(x0 + g * gw + 35, top + PH + 18, sc.replace("최상+CPU1", "+CPU1"), 11, 400, INK2, "middle"))
         b.append(f'<line x1="{x0}" x2="{x0 + PW}" y1="{top + PH}" y2="{top + PH}" stroke="#999"/>')
-    b.append(text(20, H - 14, "최악: 샤딩 없음·동기화 12ms · 중간: 행 샤딩·9ms · 최상: 행 샤딩·5.5ms·DDR4 96GB · +CPU1: 최상 + 리더 CPU1 DDR4 콜드 풀", 11, 400, INK2))
+    b.append(text(20, H - 14, "나쁨: 동기화 12ms · 중간: 9ms · 최상: 5.5ms · +CPU1: 최상 + 리더 CPU1 DDR4 콜드 풀 · 모두 행 분할·혼합 비트", 11, 400, INK2))
     return svg(W, H, "".join(b), "예상 decode 속도")
 
 for name, f in (("system.svg", system), ("placement.svg", placement), ("tps.svg", tps)):

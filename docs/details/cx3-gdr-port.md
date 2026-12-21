@@ -1,5 +1,7 @@
 # CX3 Pro GPU RDMA 포팅 계획 (dma-buf)
 
+> **지금은 쓰지 않는다 (2026-12-21).** 팔로워 GPU가 4060 Ti와 2070S(둘 다 GeForce)라 GPUDirect RDMA 대상이 없다. 노드 간은 호스트 램 RDMA로 한다. 아래는 팔로워 소켓1에 MI50을 꽂을 때의 설계다.
+
 HP 544+FLR-QSFP(ConnectX-3 Pro, `mlx4`)로 최신 커널에서 GPU 메모리에 직접 RDMA를 하기 위한 계획.
 구버전 방식(MLNX_OFED 4.9 peer-memory + amdp2p / `nvidia-peermem`)은 쓰지 않고,
 **업스트림 dma-buf 경로에 mlx4를 끼워 넣는다.** 기대 이득은 0~2%라 [최적화 계획](../archive/optimization-plan.md) 3.1(호스트 핀드 슬롯)이 먼저 돌아간 뒤에 한다.

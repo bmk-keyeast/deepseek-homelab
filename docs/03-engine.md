@@ -16,7 +16,7 @@ flowchart LR
   end
   subgraph F[팔로워 X99-T8D]
     direction TB
-    FHUB[팔로워 허브<br/>부분합 1메시지] <--> FG[GPU 3장<br/>핫 전문가 행]
+    FHUB[팔로워 허브<br/>부분합 1메시지] <--> FG[GPU 2장<br/>핫 전문가 행]
     FHUB <--> FC[CPU 레인<br/>소켓1 · 소켓2]
   end
   HUB <-->|CX3 RDMA<br/>층당 부분합 1회| FHUB
@@ -35,8 +35,8 @@ flowchart LR
 | 리더 | 장치별 발행 스레드 (p150a, V100, MI50 × 2) | 장치당 1 |
 | 리더 | I/O: Engram 읽기, prefix 캐시 쓰기 | 2 |
 | 리더 | HTTP 서버, 토크나이저, 시장 보충 계획 | 나머지 |
-| 팔로워 소켓1 | 팔로워 허브 (NIC 소켓), CPU 레인 작업자, 발행 스레드(4060 Ti, MI50 #4) | |
-| 팔로워 소켓2 | CPU 레인 작업자, 발행 스레드(MI50 #3) | |
+| 팔로워 소켓1 | 팔로워 허브 (NIC 소켓), CPU 레인 작업자, 발행 스레드(4060 Ti) | |
+| 팔로워 소켓2 | CPU 레인 작업자, 발행 스레드(2070S) | |
 
 지터를 없애려고 `nohz_full`, `rcu_nocbs`, `irqaffinity`, `pcie_aspm=off`, `intel_idle.max_cstate=0`을 쓰고, GPU 클럭을 고정하고, 작업자는 스핀 대기를 한다.
 
@@ -95,9 +95,10 @@ sequenceDiagram
 | 방법 | 내용 |
 |---|---|
 | 호스트 허브 도어벨 | 각 장치가 부분합 하나(게이트 가중치를 미리 곱해 합친 벡터)를 허브 핀드 슬롯에 쓰고 64B 카운터를 올린다. 허브는 `isolcpus` 코어에서 폴링한다 |
-| 밀어 넣기만 | 허브가 결과를 GPU VRAM에 직접 쓰고(대형 BAR, NT store), GPU는 자기 VRAM을 폴링한다. PCIe 읽기가 없다 |
+| 팔로워 GeForce | 4060 Ti·2070S는 GPUDirect RDMA와 VRAM BAR 직접 쓰기를 쓸 수 없다. 핀드 호스트 슬롯을 GPU가 폴링한다 |
+| 밀어 넣기만 (리더) | 허브가 결과를 GPU VRAM에 직접 쓰고(대형 BAR, NT store), GPU는 자기 VRAM을 폴링한다. PCIe 읽기가 없다 |
 | 왕복 줄이기 | 라우터를 모든 GPU에 복제해 층당 왕복 3회를 2회로 줄인다. attention 배리어는 리더 노드 안에서만 하고, 노드 간은 층당 MoE 합산 1회다 |
-| P2P·RDMA | 같은 소켓 MI50끼리는 P2P 사전합(gfx906 PCIe P2P가 죽는다는 보고가 있어 호스트 슬롯 대체 경로를 항상 둔다, [12절](#12-mi50-커널-gfx906)), 노드 간은 CX3 GPU RDMA(받는 쪽 VRAM), 그 밖은 호스트 슬롯 |
+| P2P·RDMA | 같은 소켓 MI50끼리는 P2P 사전합(gfx906 PCIe P2P가 죽는다는 보고가 있어 호스트 슬롯 대체 경로를 항상 둔다, [12절](#12-mi50-커널-gfx906)), 노드 간은 CX3 RDMA로 호스트 램 슬롯끼리 |
 | 참가자 | 층마다 일을 받은 장치만 기다린다. 장치마다 영속 커널 + 발행 스레드 하나 |
 | p150a | 호스트가 Tensix L1 슬롯에 직접 쓰고, 상주 커널이 폴링한다. 라우팅·인덱서 top-k는 SRAM에서 끝낸다 |
 
@@ -154,16 +155,16 @@ sequenceDiagram
 
 | 장치 | 스택 |
 |---|---|
-| V100 · 4060 Ti | **CUDA 12.8/12.9 + 독점 드라이버 R580 계열** (CUDA 13부터 sm_70 제외, nvidia-open 미지원) |
+| V100 · 4060 Ti · 2070S | **CUDA 12.8/12.9 + 독점 드라이버 R580 계열** (CUDA 13부터 sm_70 제외, nvidia-open 미지원) |
 | MI50 | ROCm 6.4.x와 커뮤니티 7.14 gfx906 빌드를 둘 다 재고 하나로 고정. 커널 기준선은 Strata gfx906 포크와 llama.cpp gfx906 포크(furnace). 상세는 [12절](#12-mi50-커널-gfx906) |
 | p150a | tt-metal 고정 버전 |
-| CX3 | 최신 커널 inbox mlx4 + dma-buf 직접 패치 ([details/cx3-gdr-port](details/cx3-gdr-port.md)) |
+| CX3 | 최신 커널 inbox mlx4. dma-buf 패치는 팔로워에 MI50을 꽂을 때만 ([details/cx3-gdr-port](details/cx3-gdr-port.md)) |
 
 ## 12. MI50 커널 (gfx906)
 
-> 아래 표와 12.6절 표는 1214 용량 보정 전(핫 전문가 108GB, dense 7.3GB) 값이다. 상대 비교로만 쓴다.
+> 아래 표와 12.6절 표는 **MI50 4장, 전부 FP4였던 이전 구성** 값이다. 상대 비교로만 쓴다. 지금 구성(2장)에서는 효율이 55%에서 30%로 떨어지면 중간 조건이 54 / 59 / 50에서 50 / 53 / 47 t/s가 된다(`scripts/redteam/mi50x2.py`).
 
-MI50은 GPU 7장 중 4장이고 리더 dense도 맡는다. 실효 대역폭 가정(현재 55%)에 따라 최상 시나리오가 이만큼 움직인다(`scripts/redteam/mi50_sweep.py`, 영어 / 한국어 / 코드 t/s).
+MI50 2장은 리더에서 dense와 핫 전문가를 맡는다. 실효 대역폭 가정(현재 55%)에 따라 최상 시나리오가 이만큼 움직인다(`scripts/redteam/mi50_sweep.py`, 영어 / 한국어 / 코드 t/s).
 
 | MI50 실효 대역폭 | MTP 없음 | DMTP |
 |---|---|---|
@@ -218,6 +219,8 @@ VRAM에는 FP4 원본(4.25비트)이 그대로 있고, fp16으로 푸는 것은 
   | Lossy int8 (`v_dot4`) | 8 + 2.5m (추정) | m ≤ 8 |
 
   디코드(m = 1)는 예산의 절반이다. DMTP 초안 4 이상(m ≥ 5)에서 Exact 경로는 연산 병목이 되므로, 초안 수 적응이 MI50의 꺾임을 보게 하고 사용자가 허용하면 m ≥ 5에서 int8 경로로 바꾼다.
+
+**3.25비트 전문가:** 3비트 값을 표로 풀어 같은 fp16 dot2 경로에 넣는다. 언팩 연산 수와 연산 병목이 시작되는 m은 아직 재지 않았다. 위 예산 표는 FP4에만 맞다.
 
 ### 12.3 영속 커널과 CU 분할
 
@@ -290,7 +293,7 @@ tuff/
 ├── probe/     하드웨어 측정·캐시
 ├── plan/      VRAM·램 예산, 행 분할 비율, 분할 표, 재계획
 ├── model/v41/ V4.1 참조 디코드 (압축 KV·인덱서·Engram·HC·라우팅·MTP), CPU FP32 기준
-├── kern/      장치별 커널 + 등록부(Exact/Lossy): cuda_sm70, cuda_sm89, hip_gfx906, tt_bh, cpu_avx512, cpu_avx2
+├── kern/      장치별 커널 + 등록부(Exact/Lossy): cuda_sm70, cuda_sm75, cuda_sm89, hip_gfx906, tt_bh, cpu_avx512, cpu_avx2
 ├── hub/       도어벨 슬롯, 부분합, 밀어 넣기, 노드 간 RDMA
 ├── offload/   시장, 스케줄러(등급 0/1/2), CPU 레인, 창 임대·에포크, 인기도
 ├── spec/      MTP·DMTP·토큰 재활용·N-gram, 수락, R 버킷
