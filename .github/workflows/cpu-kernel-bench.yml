@@ -1,0 +1,26 @@
+name: cpu-kernel-bench
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        run: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: bench
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)|Thread|L2|L3"
+          gcc -O3 -march=haswell -pthread scripts/kern/cpu_q3_bench.c -o b -lm
+          ./b $(nproc)
+      - name: llvm-mca
+        if: matrix.run == 1
+        run: |
+          gcc -O3 -march=haswell -S scripts/kern/cpu_q3_bench.c -o b.s
+          M=$(command -v llvm-mca || ls /usr/bin/llvm-mca-* /usr/lib/llvm-*/bin/llvm-mca 2>/dev/null | tail -1)
+          [ -n "$M" ] || { sudo apt-get update -q; sudo apt-get install -yq llvm; M=$(command -v llvm-mca); }
+          for c in broadwell cascadelake znver3; do echo "== $c"; $M -mcpu=$c -iterations=200 b.s 2>&1 | grep -E "Region|Total Cycles|Block RThr|uOps Per|error" ; done
