@@ -1,9 +1,9 @@
 # deepseek-homelab
 
-중고 서버 2대에 GPU 7장을 섞어 **DeepSeek-V4.1-Flash-1017**을 집에서 돌린다.
+중고 서버 2대에 GPU 7장을 섞어 **DeepSeek-V4.1-Flash-1214**를 집에서 돌린다.
 이 저장소는 **무엇을 어디에 꽂고, 엔진이 그 위에서 무엇을 해야 빠른가**를 다룬다. 추론 엔진 자체는 [tuff](https://github.com/bmk-keyeast/tuff)에서 만든다.
 
-> **상태 (2026-12-08):** 구성은 확정했고 엔진은 개발 중이다. 아래 속도는 모두 **모델값**이다. 하드웨어 실측은 아직 없다.
+> **상태 (2026-12-21, 1214 반영):** 구성은 확정했고 엔진은 개발 중이다. 아래 속도는 모두 **모델값**이다. 하드웨어 실측은 아직 없다.
 
 ![홈랩 최신 구성](docs/img/system.svg)
 
@@ -14,8 +14,8 @@
 | 노드 | 리더 HR630X (8259CL × 2) + 팔로워 X99-T8D (E5-2686 v4 × 2), CX3 FDR 직결 |
 | GPU 7장 · VRAM 128GB | p150a 32 · V100 16 · MI50 16 × 4 · 4060 Ti 16 |
 | 램 224GB | 리더 CPU2 DDR4-2133 6채널 96GB · 팔로워 DDR3-2133 8채널 128GB |
-| 저장 | 리더 NVMe 256GB+ (Engram 전용) · 미래: CPU1 옵테인 DCPMM App Direct |
-| 엔진 방식 | 전문가 행 분할 · VoltaXceed식 VRAM 캐시 · 호스트 허브 도어벨 동기화 · DMTP 엄격 무손실 |
+| 저장 | 리더 CPU1 옵테인 SSD P4800X 375GB (Engram + prefix 캐시) |
+| 엔진 방식 | 전문가 행 분할 · VoltaXceed식 VRAM 캐시 · 호스트 허브 도어벨 동기화 · DSpark 엄격 무손실 (DMTP는 직접 학습 후) |
 
 ![용량 배치](docs/img/placement.svg)
 
@@ -23,14 +23,14 @@
 
 ![예상 decode 속도](docs/img/tps.svg)
 
-| 시나리오 | 가정 | MTP 없음 (영어 / 한국어 / 코드) | DMTP |
+| 시나리오 | 가정 | 추측 디코딩 없음 (영어 / 한국어 / 코드) | DSpark |
 |---|---|---|---|
-| 최악 | 샤딩 없음, 동기화 12ms, 수락률 실측의 80% | 32 / 36 / 29 | 39 / 48 / 64 |
-| 중간 | 행 샤딩, 동기화 9ms, 리더 램 64GB | 54 / 60 / 49 | 68 / 88 / 112 |
-| **최상** | 행 샤딩, 동기화 5.5ms, 리더 램 96GB | **69 / 78 / 62** | **91 / 120 / 149** |
-| 최상 + CPU1 | 리더 CPU1에 DDR4 6채널 콜드 풀 추가 | 75 / 82 / 68 | 102 / 134 / 178 |
+| 최악 | 샤딩 없음, 동기화 12ms, 수락률 실측의 80% | 31 / 35 / 28 | 37 / 46 / 56 |
+| 중간 | 행 샤딩, 동기화 9ms, 리더 램 64GB | 51 / 57 / 46 | 63 / 80 / 94 |
+| **최상** | 행 샤딩, 동기화 5.5ms, 리더 램 96GB | **65 / 74 / 58** | **81 / 104 / 122** |
+| 최상 + CPU1 | 리더 CPU1에 DDR4 6채널 콜드 풀 추가 | 71 / 78 / 65 | 91 / 114 / 146 |
 
-계산: [`scripts/redteam/final_tps.py`](scripts/redteam/final_tps.py). 근거와 민감도는 [04-performance](docs/04-performance.md)에 있다.
+계산: [`scripts/redteam/final_tps.py`](scripts/redteam/final_tps.py). 적중률과 수락률은 1017에서 잰 값이라 1214로 다시 재야 한다. 근거와 민감도는 [04-performance](docs/04-performance.md)에 있다.
 
 ## 핵심 결정
 
@@ -38,8 +38,8 @@
 2. **콜드 전문가는 소켓 세 개에 행 단위로 나눈다**(리더 CPU2 43%, 팔로워 소켓마다 28%). 미스 하나가 0.48ms에서 약 0.15ms로 줄어든다. 단일 항목으로 가장 크다(+47%).
 3. **VRAM 캐시는 VoltaXceed 방식이다.** 바이트당 가치 시장, 교체는 CPU 풀이 놀 때만 한다. CPU 레인은 청크 단위로 일을 가져가고, 마감을 넘긴 청크는 GPU가 넘겨받는다. 두 노드가 하나의 결정을 따른다.
 4. **동기화는 호스트 허브 도어벨로 한다.** 노드 사이에는 층당 부분합이 한 번만 오간다. 노드 간 왕복 목표는 15µs이고, 10µs 늘 때마다 약 −3%다.
-5. **추측 디코딩은 DMTP, 엄격 무손실이 기본이다.** 드래프터는 한국어를 섞어 직접 학습한다.
-6. **Engram 196GB는 리더 NVMe에 둔다.** DRAM 있는 제품을 쓰고, SATA나 DRAM-less 제품은 피한다. 미래에는 CPU1 DCPMM App Direct로 옮긴다.
+5. **추측 디코딩은 체크포인트에 든 DSpark, 엄격 무손실이 기본이다.** DMTP는 드래프터를 직접 학습한 뒤의 선택지다.
+6. **Engram 203GB는 리더 HR630X의 옵테인 SSD P4800X에 둔다.** DCPMM은 쓰지 않는다.
 7. **하지 않는 것:** V100 HBM 클럭 언락, 느슨한 수락이나 캐시 인지 라우팅을 기본값으로 쓰기, SSD로 전문가 밀어내기, CUDA 13.
 
 ## 문서
@@ -50,7 +50,7 @@
 | [02 모델과 배치](docs/02-model-placement.md) | V4.1 구조, 장치별 형식, VRAM·램·SSD 배치, 적중률 |
 | [03 엔진 (tuff)](docs/03-engine.md) | 스레드 배치, 한 층 실행 흐름, 캐시·CPU 레인·동기화·DMTP·프리필·KV·서버, 품질 관문 |
 | [04 성능](docs/04-performance.md) | 토큰 시간 식, 병목 순서, 누적 효과, 민감도(동기화·램·저장장치), 위험 목록 |
-| [05 로드맵](docs/05-roadmap.md) | 실측 순서, 하드웨어 단계(DCPMM 포함), 엔진 구현 9단계, 다음 모델 Step 5 |
+| [05 로드맵](docs/05-roadmap.md) | 실측 순서, 하드웨어 단계, 엔진 구현 9단계, 다음 모델 Step 5 |
 
 **상세 자료:** [전문가 캐시 설계](docs/details/expert-cache.md) · [CX3 GPU RDMA 포팅](docs/details/cx3-gdr-port.md) · [커뮤니티 사례](docs/details/community-cases.md) · [실측 데이터](docs/details/measurements.md) · [Step 5](docs/details/step5.md)
 

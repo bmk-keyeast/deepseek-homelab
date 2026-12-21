@@ -4,11 +4,8 @@
 flowchart LR
   A[0 · 입고<br/>HR630X + 가진 카드] --> B[1 · MI50 4장<br/>2노드 연결]
   B --> C[2 · 리더 DDR4 +2장<br/>96GB 6채널]
-  C --> D[3 · 리더 NVMe<br/>Engram]
+  C --> D[3 · 리더 P4800X<br/>Engram]
   D --> E[4 · CPU1 DDR4 6채널<br/>네 번째 콜드 풀]
-  E --> F[미래 · CPU1 DCPMM<br/>Engram App Direct]
-  classDef future stroke-dasharray: 5 4
-  class F future
 ```
 
 ## 1. 들어오면 먼저 잴 것
@@ -19,8 +16,9 @@ flowchart LR
 2. **층별 시간 분포:** 평균이 아니라 p50/p95. 미스가 있는 층과 없는 층을 따로 본다.
 3. **장치별 배치 1 GEMV 실효 대역폭:** 5120 × 2304 FP4 전문가 하나.
 4. **소켓별 STREAM과 FP4 디코드 처리량:** 작업자 수를 늘려 가며 잰다. 대역폭 병목인지 연산 병목인지 가른다.
-5. **하드웨어 확인:** DDR3-2133 안정성, `lspci -tv` 소켓 배치, LnkSta·AER, `ib_write_lat`(NIC 소켓 / 반대 소켓), NVMe `fio` 4K 랜덤 읽기, `tt-smi` 펌웨어. 상세 표는 [01 하드웨어 6절](01-hardware.md#6-들어오면-먼저-확인할-것).
-6. **Engram 행 접근 분포:** 실제 텍스트에서 행 캐시 적중률을 잰다. NVMe 부담과 램 캐시 크기를 정하는 데 쓴다.
+5. **하드웨어 확인:** DDR3-2133 안정성, `lspci -tv` 소켓 배치, LnkSta·AER, `ib_write_lat`(NIC 소켓 / 반대 소켓), P4800X `fio` 4K 랜덤 읽기, `tt-smi` 펌웨어. 상세 표는 [01 하드웨어 6절](01-hardware.md#6-들어오면-먼저-확인할-것).
+6. **1214 재측정:** `ds_trace.py`로 적중률, 층당 고유 전문가 수, DSpark 수락률을 다시 잰다. 검증 토큰끼리 미스가 얼마나 겹치는지도 잰다.
+7. **Engram 행 접근 분포:** 실제 텍스트에서 행 캐시 적중률을 잰다. P4800X 부담과 램 캐시 크기를 정하는 데 쓴다.
 
 ## 2. 하드웨어 단계
 
@@ -29,9 +27,8 @@ flowchart LR
 | 0 | HR630X 입고 | 가진 카드(p150a, V100, 4060 Ti)를 리더에 꽂고 1노드로 측정 | 왕복·GEMV 실측 |
 | 1 | MI50 × 4, 팔로워 CPU(2686 v4 × 2)·DDR3 128GB | 최종 GPU 배치, CX3 2노드 | 기준 구성 |
 | 2 | 리더 DDR4-2133 16GB × 2 | CPU2 6채널 96GB | +4~6%, FP4 원본 전부 수용 |
-| 3 | 리더 NVMe 256GB+ (DRAM 있는 TLC 또는 옵테인 SSD) | CPU1 x8, Engram | SATA 대비 DMTP +5% |
+| 3 | 리더 옵테인 SSD P4800X 375GB | CPU1 x8, Engram | SATA 대비 DMTP +5% |
 | 4 | 리더 CPU1 DDR4 6채널 | 네 번째 콜드 풀 | +9~12% (DMTP와 +14~23%). Step 5 구동 조건 |
-| 미래 | 리더 CPU1 옵테인 DCPMM 128GB × 2 | App Direct로 Engram 이전 | 속도는 NVMe와 같다. 램 캐시가 필요 없고 재부팅 후 다시 로드하지 않는다 |
 | 선택 | 4060 Ti → MI50 | 팔로워 ROCm 단일화 | +1% 남짓. 프리필 FP8을 잃는다 |
 
 **하지 않음:** V100 HBM 언락, p150a 코어 언락, NIC 추가, 세 번째 노드, Resizable BAR 모드.
@@ -46,7 +43,7 @@ flowchart LR
 | 4 | CPU 레인(청크 클레임) + 행 분할 콜드 경로 | 미스 하나 약 0.15ms, GPU 폴백 동작 |
 | 5 | 시장·스케줄러·창 임대 (정적 → 이동) | 주제 전환 후 적중률 회복 곡선 |
 | 6 | 2노드 (RDMA, 팔로워 허브, 전역 시장 결정) | 노드 간 왕복 p50 ≤ 15µs, p99 ≤ 30µs |
-| 7 | MTP → DMTP (드래프터 학습, 한국어 포함) | 엄격 수락 길이, 한국어 수락률 |
+| 7 | DSpark → (선택) DMTP (드래프터 학습, 한국어 포함) | 엄격 수락 길이, 한국어 수락률 |
 | 8 | 프리필(p150a) + KV 페이지·prefix 캐시 + 서버 + Engram 경로 | TTFT, 재시작 후 prefix 복원 |
 | 9 | 손실 옵션 (콜드 저비트, FP8 KV, 캐시 인지 라우팅) | 모델 단위 품질 관문 통과 여부 |
 

@@ -12,7 +12,7 @@ flowchart LR
     SCH --> HUB[허브 CPU2<br/>도어벨 · 부분합 · 시장 결정]
     HUB <--> LG[GPU 4장<br/>dense TP · attention · KV<br/>핫 전문가 행]
     HUB <--> LC[CPU 레인 CPU2<br/>콜드 청크]
-    ENG[Engram<br/>NVMe → 미래 DCPMM] --> LG
+    ENG[Engram<br/>옵테인 SSD P4800X] --> LG
   end
   subgraph F[팔로워 X99-T8D]
     direction TB
@@ -51,7 +51,7 @@ sequenceDiagram
   participant H as 리더 허브
   participant C as CPU 레인 (3소켓)
   participant F as 팔로워 GPU·허브
-  S->>S: 시장 임대 획득 · 초안 생성(MTP + 블록 드래프터)
+  S->>S: 시장 임대 획득 · 초안 생성(DSpark)
   S->>H: 토큰 확정 → Engram 읽기 시작(0층 뒤에 숨김)
   loop 층 0..39
     G->>G: attention + 인덱서 (리더 노드 안 배리어만)
@@ -106,21 +106,21 @@ sequenceDiagram
 ## 6. Engram 경로
 
 - 토큰이 확정되는 순간 해시 id로 읽기를 건다. 1층 읽기는 0층 계산(약 0.4ms) 뒤에 숨기고, 14층 읽기는 13개 층 뒤에 숨긴다.
+- **저장 형식:** 원본은 값(256B)과 스케일(8B)이 따로 있다. 로드할 때 264B 행으로 붙이고 4KB 페이지마다 15행씩 담아 행 하나를 읽기 한 번으로 끝낸다. 전체 약 210GB다.
 - 초안 토큰의 Engram 행은 드래프터가 토큰을 내는 즉시 읽기를 건다.
-- **지금:** 리더 NVMe에서 `io_uring` + `O_DIRECT`로 읽고, 버퍼는 CPU2 램에 둔다. 자주 쓰는 행은 램 캐시에 둔다.
-- **미래:** CPU1 DCPMM App Direct(`ndctl` fsdax/devdax)를 `mmap`해서 load와 소프트웨어 프리페치로 바로 읽는다. I/O 경로가 없어진다.
+- **읽기:** 리더 CPU1의 P4800X에서 `io_uring` + `O_DIRECT`로 읽고, 버퍼는 CPU2 램에 둔다. 램 행 캐시는 실측에서 필요할 때만 둔다.
 
 ## 7. 추측 디코딩
 
 | 항목 | 결정 |
 |---|---|
-| 방식 | **DMTP**: 네이티브 MTP가 첫 토큰을 내고, 블록 드래프터가 그 토큰을 문맥에 붙여 나머지를 병렬 예측 |
+| 방식 | **DSpark**가 기본(체크포인트 포함, 블록 5). V4.1에는 V3식 네이티브 MTP가 없다. **DMTP**(첫 초안 토큰을 문맥에 붙여 나머지를 병렬 예측)는 드래프터를 직접 학습한 뒤의 선택지 |
 | 수락 | **엄격 무손실이 기본.** 느슨한 수락은 옵트인 + 손실 기록 |
 | 초안 형태 | 체인 + 신뢰도 컷(초안 확률 0.5 미만에서 끊기). 트리는 2단계 |
 | 초안 길이 | 미스 예측과 연동. 산문 1~2, 코드 3~4에서 시작 |
 | R 버킷 | 창 행 수 {2, 4, 8, 16}별로 그래프·분할 표를 따로 둔다 |
 | 공짜 초안 | 토큰 재활용, N-gram 접미사 일치 |
-| 드래프터 | V4.1용 공개본이 없다. 하이퍼커넥션을 반영해 직접 학습하고, **한국어 데이터를 처음부터** 섞는다. MoE를 쓰면 상위 32개 전문가만 |
+| DMTP 드래프터 | V4.1용 공개본이 없다. 하이퍼커넥션을 반영해 직접 학습하고, **한국어 데이터를 처음부터** 섞는다. MoE를 쓰면 상위 32개 전문가만 |
 
 ## 8. 프리필
 
@@ -132,8 +132,9 @@ sequenceDiagram
 ## 9. KV·prefix·서버
 
 - **KV 페이지 풀:** 64토큰 단위, 참조 카운트 + Copy-on-Write. KV는 리더 GPU에 두며, 200K 토큰이 0.64GB다. FP8 KV는 옵션이다.
-- **prefix 캐시:** Radix(VRAM/램) → NVMe 영구 계층(블록 해시 체인, 압축 KV + 인덱서 키). 150K 프롬프트 복원 약 0.2초가 목표이고, 같은 길이를 prefill하면 약 58초다.
-- **서버:** OpenAI 호환 + `/v1/responses` + `previous_response_id`, SSE, 도구 호출, 취소. `--lang-guard auto`는 한국어·영어 프롬프트에서 다른 문자 토큰을 막는다.
+- **prefix 캐시:** Radix(VRAM/램) → P4800X 영구 계층(블록 해시 체인, 압축 KV + 인덱서 키). 150K 프롬프트 복원 약 0.2초가 목표이고, 같은 길이를 prefill하면 약 58초다.
+- **서버:** OpenAI 호환 + `/v1/responses` + `previous_response_id`, SSE, 병렬 도구 호출, 취소. `--lang-guard auto`는 한국어·영어 프롬프트에서 다른 문자 토큰을 막는다.
+- **토큰화:** 1214의 `tokenize_prompt`를 따른다. 사용자 입력과 도구 결과 속 특수 토큰 문자열은 일반 글자로 인코딩한다. 프롬프트를 평문으로 바꿔 다시 토큰화하지 않는다.
 
 ## 10. 정밀도와 품질 관문
 
@@ -159,6 +160,8 @@ sequenceDiagram
 | CX3 | 최신 커널 inbox mlx4 + dma-buf 직접 패치 ([details/cx3-gdr-port](details/cx3-gdr-port.md)) |
 
 ## 12. MI50 커널 (gfx906)
+
+> 아래 표와 12.6절 표는 1214 용량 보정 전(핫 전문가 108GB, dense 7.3GB) 값이다. 상대 비교로만 쓴다.
 
 MI50은 GPU 7장 중 4장이고 리더 dense도 맡는다. 실효 대역폭 가정(현재 55%)에 따라 최상 시나리오가 이만큼 움직인다(`scripts/redteam/mi50_sweep.py`, 영어 / 한국어 / 코드 t/s).
 
@@ -186,7 +189,9 @@ MI50은 GPU 7장 중 4장이고 리더 dense도 맡는다. 실효 대역폭 가�
 | ROCm 7.x | gfx906용 rocBLAS 커널 없음 (furnace). 커뮤니티 7.14 빌드는 gfx906 지원 | decode·프리필 GEMM 모두 자체 커널이라 rocBLAS 불필요 |
 | vBIOS·ECC 혼용 | 한 장만 ECC 꺼진 vBIOS면 ROCm 오류 (Level1Techs) | 4장 vBIOS 통일, 원래 MI50 vBIOS |
 
-### 12.2 FP4 전문가 GEMV (W4A16)
+### 12.2 FP4 전문가 GEMV
+
+> **정밀도:** 공식 구현은 활성값을 32개마다 FP8(e4m3 + e8m0)로 양자화한 뒤 FP4 가중치와 곱한다(W4A8). 아래 fp16은 이 FP8 값을 담는 그릇이다. FP8 양자화를 건너뛴 W4A16은 공식과 결과가 달라 Exact로 치지 않는다.
 
 VRAM에는 FP4 원본(4.25비트)이 그대로 있고, fp16으로 푸는 것은 레지스터 안에서만 한다. 읽는 양과 용량은 FP4 그대로다. MI50·V100·P100·4060 Ti 모두 FP4 하드웨어가 없어서(FP4 행렬 연산은 MI355·Blackwell부터) 이렇게 하는 것이 표준이고, decode는 메모리 병목이라 하드웨어 FP4가 있어도 이득이 거의 없다.
 
@@ -246,7 +251,7 @@ VRAM에는 FP4 원본(4.25비트)이 그대로 있고, fp16으로 푸는 것은 
 | | MI50 16GB | P100 16GB (PCIe) |
 |---|---|---|
 | 이론 / 실효 대역폭 | 1024 / 약 870GB/s (`dwordx4`, gfx906 위키) | 732 / 약 550~590GB/s (75~80% 추정, 실측 못 찾음) |
-| Exact W4A16 계산 | `v_dot2_f32_f16`: fp16 입력, fp32 누산, 명령 하나에 곱셈 2개 | dot2 없음. fp32로 바꿔 FMA, dword당 약 8 + 8m, 예산 약 33 → **m ≤ 3** |
+| Exact 계산 (FP8 활성값을 fp16에 담음) | `v_dot2_f32_f16`: fp16 입력, fp32 누산, 명령 하나에 곱셈 2개 | dot2 없음. fp32로 바꿔 FMA, dword당 약 8 + 8m, 예산 약 33 → **m ≤ 3** |
 | int8 내적 (dp4a류) | `v_dot4_i32_i8`, `v_dot8` 있음 | **없음** (sm_61부터). llama.cpp 기본 경로에서 크게 느린 이유 |
 | 스택 | ROCm 비공식(커뮤니티 7.14 빌드) | CUDA 12.9 + R580(V100과 같음, R590부터 제외) |
 | P2P / 노드 간 GPU RDMA | PCIe P2P 보고 엇갈림 / dma-buf 내보내기 가능 | CUDA P2P 됨 / dma-buf는 nvidia-open이 필요한데 Pascal 미지원, peermem + mlx4는 미검증 |
@@ -291,7 +296,7 @@ tuff/
 ├── spec/      MTP·DMTP·토큰 재활용·N-gram, 수락, R 버킷
 ├── prefill/   청크 프리필, GPU/CPU 분담, 탭 캡처
 ├── kv/        페이지 풀, radix prefix, 영구 계층
-├── engram/    NVMe io_uring 읽기 · DCPMM mmap 경로
+├── engram/    옵테인 SSD io_uring 읽기, 행 패킹
 ├── serve/     HTTP(OpenAI·Responses), lang-guard
 └── tools/     KL 패널, 프로필 생성, 벤치 세트
 ```
