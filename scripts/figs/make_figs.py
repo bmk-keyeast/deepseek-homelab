@@ -102,37 +102,34 @@ def placement():
           text(20, y + 28, "· 콜드 전문가는 소켓 세 개에 72블록을 31/20/21로 나눈다.", 12, 400, INK2)]
     return svg(W, y + 44, "".join(b), "용량 배치")
 
-# ---------- 3. 예상 TPS ----------
-TPS = {"누적 최악": {"영어": (38.4, 35.2), "한국어": (41.0, 39.7), "코드": (36.0, 36.5)},
-       "중간": {"영어": (52.51, 55.51), "한국어": (56.9, 64.0), "코드": (48.8, 68.4)},
-       "최상": {"영어": (64.3, 66.2), "한국어": (71.1, 78.0), "코드": (58.9, 85.9)},
-       "최상+CPU1": {"영어": (69.1, 73.5), "한국어": (74.2, 85.6), "코드": (64.9, 105.0)}}
+# ---------- 3. 예상 TPS (mc1214.py / lat_budget.py P50, 12개 글 평균) ----------
+TPS = [("E1 첫 엔진", 42, 62), ("E2 영속 커널", 66, 83), ("E2 + 지연 줄이기", 79, 95), ("+ p150a 상주·초안 겹침", 88, 110)]
+SPARK = (81, 118)
 def tps():
     W, H = 960, 420
-    PW, PH, top, left, gap = 290, 280, 80, 50, 20
-    b = [text(20, 30, "예상 decode 속도 (t/s, 모델값)", 18, 700),
-         text(20, 50, "같은 눈금 · 막대 위 숫자는 중간 시나리오만 · 전체 값은 표 참고", 11.5, 400, INK2)]
-    # 범례
+    top, left, PW, PH = 80, 70, 820, 270
+    b = [text(20, 30, "예상 decode 속도 (t/s, 모델값, 12개 글 평균 P50)", 18, 700),
+         text(20, 50, "엔진 단계별 · 점선은 DGX Spark 2대 실측(산문 81, 코드 118, 1017)", 11.5, 400, INK2)]
     for i, (col, n) in enumerate((("#257de0", "추측 없음"), ("#f47230", "DSpark (엄격 무손실)"))):
-        b += [f'<rect x="{600 + i * 120}" y="20" width="12" height="12" rx="2" fill="{col}"/>', text(618 + i * 120, 31, n, 12, 400, INK)]
-    ymax = 150
-    for p, dom in enumerate(("영어", "한국어", "코드")):
-        x0 = left + p * (PW + gap)
-        b.append(text(x0, top - 10, dom, 14, 700))
-        for t in (0, 50, 100, 150):
-            yy = top + PH - t / ymax * PH
-            b.append(f'<line x1="{x0}" x2="{x0 + PW}" y1="{yy:.1f}" y2="{yy:.1f}" stroke="#ececec"/>')
-            if p == 0: b.append(text(x0 - 6, yy + 4, str(t), 10.5, 400, INK2, "end"))
-        gw = PW / 4
-        for g, sc in enumerate(TPS):
-            a, d = TPS[sc][dom]
-            for k, (v, col) in enumerate(((a, "#257de0"), (d, "#f47230"))):
-                bx = x0 + g * gw + 10 + k * 26; h = v / ymax * PH; by = top + PH - h
-                b.append(f'<path d="M{bx} {top + PH} V{by + 4:.1f} Q{bx} {by:.1f} {bx + 4} {by:.1f} H{bx + 20} Q{bx + 24} {by:.1f} {bx + 24} {by + 4:.1f} V{top + PH} Z" fill="{col}"/>')
-                if sc == "중간": b.append(text(bx + 12, by - 5, f"{v:.0f}", 11, 600, INK, "middle"))
-            b.append(text(x0 + g * gw + 35, top + PH + 18, sc.replace("최상+CPU1", "+CPU1"), 11, 400, INK2, "middle"))
-        b.append(f'<line x1="{x0}" x2="{x0 + PW}" y1="{top + PH}" y2="{top + PH}" stroke="#999"/>')
-    b.append(text(20, H - 14, "2단계(혼합 비트) 기준 · 누적 최악: 동기화 12ms와 나쁜 가정 전부 · 중간: 9ms · 최상: 5.5ms · +CPU1: DDR4 콜드 풀 추가", 11, 400, INK2))
+        b += [f'<rect x="{640 + i * 120}" y="20" width="12" height="12" rx="2" fill="{col}"/>', text(658 + i * 120, 31, n, 12, 400, INK)]
+    ymax = 125
+    for t in (0, 25, 50, 75, 100, 125):
+        yy = top + PH - t / ymax * PH
+        b.append(f'<line x1="{left}" x2="{left + PW}" y1="{yy:.1f}" y2="{yy:.1f}" stroke="#ececec"/>')
+        b.append(text(left - 8, yy + 4, str(t), 10.5, 400, INK2, "end"))
+    for v in SPARK:
+        yy = top + PH - v / ymax * PH
+        b.append(f'<line x1="{left}" x2="{left + PW}" y1="{yy:.1f}" y2="{yy:.1f}" stroke="#888" stroke-dasharray="5 4"/>')
+        b.append(text(left + PW + 6, yy + 4, f"Spark {v}", 10.5, 400, INK2))
+    gw = PW / len(TPS)
+    for g, (name, a, d) in enumerate(TPS):
+        for k, (v, col) in enumerate(((a, "#257de0"), (d, "#f47230"))):
+            bx = left + g * gw + gw / 2 - 52 + k * 56; h = v / ymax * PH; by = top + PH - h
+            b.append(f'<path d="M{bx} {top + PH} V{by + 4:.1f} Q{bx} {by:.1f} {bx + 4} {by:.1f} H{bx + 44} Q{bx + 48} {by:.1f} {bx + 48} {by + 4:.1f} V{top + PH} Z" fill="{col}"/>')
+            b.append(text(bx + 24, by - 6, f"{v}", 12, 600, INK, "middle"))
+        b.append(text(left + g * gw + gw / 2, top + PH + 20, name, 12, 400, INK, "middle"))
+    b.append(f'<line x1="{left}" x2="{left + PW}" y1="{top + PH}" y2="{top + PH}" stroke="#999"/>')
+    b.append(text(20, H - 14, "마지막 막대의 DSpark 값은 초안 겹침을 넣은 상한 · 근거: docs/04-performance.md", 11, 400, INK2))
     return svg(W, H, "".join(b), "예상 decode 속도")
 
 for name, f in (("system.svg", system), ("placement.svg", placement), ("tps.svg", tps)):

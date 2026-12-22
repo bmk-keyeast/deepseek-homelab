@@ -9,5 +9,6 @@
 | hardware.md, layout.svg | [01-hardware](../01-hardware.md) |
 | optimization.md, optimization-plan.md | [02-model-placement](../02-model-placement.md), [03-engine](../03-engine.md), [04-performance](../04-performance.md), [05-roadmap](../05-roadmap.md) |
 | engine-architecture.md | [03-engine](../03-engine.md) |
-| redteam.md, redteam.html | [04-performance](../04-performance.md) 5절 |
-| storage-network.md | [01-hardware](../01-hardware.md) 4·5절, [04-performance](../04-performance.md) 4절 |
+| redteam.md, redteam.html | [04-performance](../04-performance.md) 4절 (위험). 계산 스크립트는 [scripts/redteam/archive](../../scripts/redteam/archive/) |
+| storage-network.md | [01-hardware](../01-hardware.md) 4·5절, [04-performance](../04-performance.md) 3절 |
+| perf-sync9-model.md (2026-12-22에 04에서 옮김) | 동기화 9ms 단순 모델의 속도 표, 이전 구성의 병목 순서·왕복·램·캐시 방식 비교. 지금은 [04-performance](../04-performance.md) 1·2절 |

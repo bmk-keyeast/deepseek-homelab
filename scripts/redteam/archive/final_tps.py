@@ -5,7 +5,7 @@ exec(open("swap.py").read().split("for shard in")[0])
 def pools(ddr4=False, ddr3=D3):
     return [(45*1.5 if ddr4 else 45, 88 if ddr4 else 56), (ddr3, 60), (ddr3, 60)]
 exec(open("p150.py").read().split("for pe in")[0].split("\n", 1)[1])
-src = open("mtp.py").read().split("\n", 3)[3]
+src = open("../mtp.py").read().split("\n", 3)[3]
 head, tail = src.split("res = {}")
 # 1214 실제 텐서 크기: 핫 전문가 101.4GB(DSpark 7.93GB·비전 포함), dense 8.21GB(LM head BF16)
 assert "108e9" in head and "d1 = dense(PE)" in head
