@@ -35,23 +35,31 @@ DSN=("4장","p150a+V100","V100+MI50x2","V100")
 def run_text(a):
     (i,cnt,u,swm,hit),PS=a
     return i,hit,[np.array([one(p,cnt,u,swm,i) for p in ps]) for ps in PS]
-def one(p,cnt,u,swm,i):
+def one(p,cnt,u,swm,i,parts=False):          # p의 선택 키: cpufix(ms), ovl, hide, moest -> 지연 줄이기 실험용
     bw={"p150a":512*p["ep"],"V100":900*p["ev"],"MI50":1024*p["em"],"4060Ti":288*p["eg"],"2070S":448*p["eg"]}
     D=[(n,bw[n],c) for n,_,c in D0]; f={"p150a":p["ftt"],"MI50":p["fmi"]}; fd=lambda n:f.get(n,p["fnv"])
-    need=(Q.TOT-Q.nT)*Q.g*3.25+Q.nM*Q.g*3.25
-    al=M.alloc(D,[Q.nA*Q.g*4.25,(Q.nS-Q.nA)*Q.g*Q.warm,Q.mGB],u,[4.25,Q.warm,Q.warm],min(88/need,1),min(120/need,1),1.)
+    need=(Q.TOT-Q.nT)*Q.g*Q.QB+Q.nM*Q.g*Q.QB
+    al=M.alloc(D,[Q.nA*Q.g*Q.HB,(Q.nS-Q.nA)*Q.g*Q.warm,Q.nM*Q.g*Q.warm],u,[Q.HB,Q.warm,Q.warm],min(88/need,1),min(120/need,1),1.)
     if al is None: return [np.nan]*6
-    P,_=M.pool((p["r0"],p["r1"],p["r2"])); sc=M.P35*3.25/4.25; sA=M.P35; sm=sc
-    lead=D[:4]; dense,dj=min((8.21/sum(d[1] for d in o)*1e3+L*p["sd"]*max(fd(d[0]) for d in o)/1e3,j) for j,o in enumerate(DSETS(lead)))
-    fmoe=3*max(fd(d[0]) for d in D)/1e3; lay=(p["intra"]+2*p["inter"]+p["jit"])/1e3
+    P,_=M.pool((p["r0"],p["r1"],p["r2"])); sc=M.P35*Q.QB/4.25; sA=M.P35*Q.HB/4.25; sm=sc
+    lead=D[:4]; dense,dj=min((8.21/sum(d[1] for d in o)*1e3+L*p["sd"]*max(fd(d[0]) for d in o)/1e3,j) for j,o in enumerate(DSETS(lead)) if p.get("dset",j)==j)
+    fmoe=p.get("moest",3)*max(fd(d[0]) for d in D)/1e3; cf=p.get("cpufix",.05)
+    leg1=max(p["inter"]-p["intra"],0) if p.get("ovl") else p["inter"]; leg2=p["inter"]*(1-p.get("hide",0))
+    lay=(p["intra"]+leg1+leg2+p["jit"])/1e3
     def st(k):
         c=cnt[k]; hot=(c[1][...,None]*al[0]*sA+c[2][...,None]*al[1]*sm+c[3][...,None]*al[2]*sm).max(-1)+fmoe
-        cd=np.where(c[0]>0,c[0]*sc/P+.05,0)
+        cd=np.where(c[0]>0,c[0]*sc/P+cf,0)
+        if parts and k==1:
+            hb=hot-fmoe; ex=np.maximum(hot,cd)-hot; o=[d for j,d in enumerate(DSETS(lead)) if j==dj][0]
+            return dict(dense_bw=8.21/sum(d[1] for d in o)*1e3,dense_fix=L*p["sd"]*max(fd(d[0]) for d in o)/1e3,moe_gpu_bw=hb.sum(1).mean(),
+                        moe_fix=L*fmoe,cpu_over=ex.sum(1).mean(),intra=L*p["intra"]/1e3,inter=L*(leg1+leg2)/1e3,jitter=L*p["jit"]/1e3,token=p["tok"],swap=swm*sc/P)
         return (dense*(1+.03*(k-1))+np.maximum(hot,cd).sum(1)+L*lay+p["tok"]).mean()
+    if parts: return st(1)
     swms=swm*sc/P; s1=st(1); base=1000/(s1+swms); bp=512*p["ep"]; B0=sum(d[1] for d in lead); best=base
     for k in (1,2,3):
         t=1+sum(np.prod([q*p["disc"] for q in P0[i][:j+1]]) for j in range(k)); uq=128*(1-(1-3/128)**k)
-        dc=(578+66*k)/bp+3*uq*M.P35/bp+1324/B0+(3*(p["sd"]+3)+k)*p["ftt"]/1e3
+        dc=(578+66*k)/bp+3*uq*M.P35*Q.HB/4.25/bp+1324/B0+(3*(p["sd"]+3)+k)*p["ftt"]/1e3
+        dc*=1-p.get("dchide",0)*np.prod([q*p["disc"] for q in P0[i][:k]])*P0[i][min(k,3)]*p["disc"]   # 초안을 검증과 겹침(상한): 검증 중에 MTP를 k+1번째까지 이어 그려 두고, 전부 수락되고 보너스 토큰까지 맞을 때만 그 초안을 쓴다
         best=max(best,1000*t/(st(k+1)+dc+swms*t))
     return base,best,s1,L*lay*1+L*fmoe,dense,dj
 if __name__=="__main__":

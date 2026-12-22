@@ -1,13 +1,14 @@
 # 실제 라우팅 기록(tuff results/ds_routes.npz, 1017)을 재생해 적중률과 속도를 다시 계산한다.
 # 무작위 분포와 보간 적중률 대신 층마다 실제 미스 수를 쓴다. 이동 영역은 감쇠 빈도 + 토큰당 교체 상한.
 # 사용: python replay.py ds_routes.npz 1|2(단계) [이동 비율]
-import sys, numpy as np
+import sys, os, numpy as np
+QB=float(os.environ.get("QB",3.25)); HB=float(os.environ.get("HB",4.25))   # 전문가 비트: 콜드/웜, 상위 10%(FITQ 비교용)
 path,stage=sys.argv[1],int(sys.argv[2]); mvf=float(sys.argv[3]) if len(sys.argv)>3 else .30; sys.argv=["x","none"]
 sys.path.insert(0,__file__.replace("\\","/").rsplit("/",1)[0]); import mi50x2 as M
 R=np.load(path)["routes"].astype(int); L,E=40,384; DN=["en","ko","code"]; TOT=L*E
-warm=3.25 if stage==2 else 4.25; full=M.TOT/4.25; D,dn,B0=M.dev(.55,7.,2,True,False,1.); V=sum(x[2] for x in D)
-g=full/TOT; mGB=min(mvf*V,V-(.1*M.TOT if stage==2 else 0)-1); nA=int(.1*TOT) if stage==2 else 0; nM=int(mGB/(g*warm)); nT=nA+int((V-nA*g*4.25)/(g*warm)); nS=nT-nM
-P,_=M.pool(M.BASE); sc=M.P35*3.25/4.25; sA=M.P35; sm=M.P35*warm/4.25
+warm=QB if stage==2 else 4.25; full=M.TOT/4.25; D,dn,B0=M.dev(.55,7.,2,True,False,1.); V=sum(x[2] for x in D)
+g=full/TOT; mGB=min(mvf*V,V-(.1*M.TOT if stage==2 else 0)-1); nA=int(.1*TOT) if stage==2 else 0; nM=int(mGB/(g*warm)); nT=nA+int((V-nA*g*HB)/(g*warm)); nS=nT-nM
+P,_=M.pool(M.BASE); sc=M.P35*QB/4.25; sA=M.P35*HB/4.25; sm=M.P35*warm/4.25
 G=(np.arange(L)[:,None]*E)                                   # 층별 전문가 -> 전역 번호
 def seq(d,a,b): return (R[:,d,a:b,:]+G[:,None]).transpose(1,0,2)  # [토큰, 층, 6]
 def prof(ds,a=0,b=512):                                      # 도메인마다 같은 비중
@@ -28,7 +29,7 @@ def replay(pf,s,swaps,hl=96,prompt=None):              # prompt: 프리필 때 �
                 if sco[c]>1.25*sco[o]: kind[c]=3; kind[o]=0; sw[t]+=1
     return K,sw
 def speed(K,sw,s,dm,sync=9.,disc=.9):
-    n=[(K==k).sum() for k in (1,2,3)]; h=sum(n); u=np.array(n)/h; szA=nA*g*4.25; need=(TOT-nT)*g*3.25+nM*g*3.25; assert need<=208,need
+    n=[(K==k).sum() for k in (1,2,3)]; h=sum(n); u=np.array(n)/h; szA=nA*g*HB; need=(TOT-nT)*g*QB+nM*g*QB; assert need<=208,need
     if stage==1: u=np.array([.0,u[1],u[2]])
     al=M.alloc(D,[szA,(nS-nA)*g*warm,mGB],u,[4.25,warm,warm],min(88/need,1),min(120/need,1),1.)
     if al is None: raise SystemExit("배치 불가: 이동 행의 절반쯤을 팔로워 GPU 20GB가 맡아야 한다. 이동 비율을 줄일 것")
